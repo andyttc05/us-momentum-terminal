@@ -101,8 +101,8 @@ function percentChange(values, index) {
   return (values[index] / values[index - 1] - 1) * 100;
 }
 
-function drawdown(values) {
-  let peak = null;
+function drawdown(values, origin = null) {
+  let peak = origin;
   return values.map((value) => {
     if (!finite(value)) return null;
     peak = peak == null ? value : Math.max(peak, value);
@@ -159,7 +159,7 @@ function buildCashFlowRows(account) {
 
 function buildDailyRows(window, analysis) {
   const account = analysis.accounts;
-  const strategyDrawdown = drawdown(window.strategy);
+  const strategyDrawdown = drawdown(window.strategy, window.startsAtBacktestOrigin ? 100 : null);
   const accountDrawdown = analysis.accountDrawdown?.series ?? [];
   const spyDrawdown = drawdown(window.spy);
   const spmoDrawdown = drawdown(window.spmo);
@@ -343,17 +343,18 @@ export function buildBacktestExportData({
   const analysis = buildBacktestAnalysis(
     window,
     config,
-    config?.inflationAdjusted ? null : block?.cashflowAccounts,
+    block?.viewAccounts ?? (config?.inflationAdjusted ? null : config?.reinvestDividends === false ? block?.priceCashflowAccounts : block?.cashflowAccounts),
+    window.fullWindow ? block?.periodTables : null,
   );
   if (!analysis) throw new Error("No account simulation is available to export.");
   const { daily, drawdowns, account } = buildDailyRows(window, analysis);
   const metrics = computeWindowMetrics(
     window,
-    window.fullWindow
+    block?.viewMetrics ?? (window.fullWindow
       && config?.reinvestDividends
       && !config?.inflationAdjusted
       ? block?.metrics ?? null
-      : null,
+      : null),
   );
   const monthlyReturns = analysis.monthlyRows;
   const annualReturns = analysis.annualRows;

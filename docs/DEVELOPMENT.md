@@ -1,6 +1,18 @@
 # Development Guide
 
-## Requirements
+## Local research application
+
+The launchers use the Python API in `backend/`. The shared Python strategy
+modules are loaded by both services. Local-only React modules in
+`frontend/local/` replace their hosted counterparts during
+`npm --prefix frontend run build:local`. This rebuilds the standalone
+frontend shipped with the Python launcher. Use Node.js 22.12+ to rebuild it.
+
+Run `python -m unittest discover -s tests` in the research environment.
+Set `TERMINAL_URL` to the running research server when exercising its dataset
+with the portfolio evolution and universe-state JavaScript tests.
+
+## Hosted application requirements
 
 - Python 3.11 or newer
 - Node.js 20 or newer

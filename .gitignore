@@ -127,3 +127,8 @@ desktop.ini
 # for the owner's own reference but must never be committed again.
 docs/source-brief/SOURCE_DOCUMENTS/
 docs/source-brief/UI_REFERENCES/
+
+# Local research runtime and notebook checkpoints
+/data/cache/
+.ipynb_checkpoints/
+/frontend/.local-build-*/

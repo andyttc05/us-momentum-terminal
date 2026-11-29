@@ -128,6 +128,11 @@ Backtests support monthly, quarterly, semiannual, and annual schedules. The init
 selected start. Later signals use the final trading session of the scheduled month; trades execute at
 the next available adjusted close.
 
+The 108-name historical catalog retains the source records. The calculation excludes
+TSM (an ADR) and PARA (unresolved issuer identity), leaving 106 candidates.
+The live downloader also excludes PARA before requesting prices. A provider
+omission for any requested name still prevents publication.
+
 Selection uses the same Momentum Score and tie-break rules as the current portfolio. The historical
 size input depends on the data genuinely available at the signal date:
 

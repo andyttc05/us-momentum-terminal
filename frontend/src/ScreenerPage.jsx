@@ -72,7 +72,7 @@ export function ScreenerPage({ isActive = true, onSelectStock }) {
   // The Screener is a research table, so its scope is local: "All" ranks every
   // eligible name, "Top 100" ranks the model book. Neither changes the portfolio
   // universe the Overview and Portfolio pages read.
-  const [scope, setScope] = useState("top100");
+  const [scope, setScope] = useState("all");
   const dataset = datasetForUniverse(data, "top100");
   const stocks = useMemo(() => {
     if (scope === "all") return data?.stocks ?? [];

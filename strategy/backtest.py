@@ -4,22 +4,9 @@ Signals are formed on the final trading session of each scheduled month. Trades
 execute at the next available session close, and existing holdings are marked
 to market every session between rebalances.
 
-Selection is identical to the live book: the highest Momentum Scores among the
-eligible names on that date, with the same deterministic tie-break. Weighting
-depends on what is actually known at the signal date:
-
-- When a point-in-time float-adjusted market-cap lookup is supplied and covers
-  every selected name, the book is sized with the production formula
-  ``score x (float cap / median float cap) ** beta`` and the same 9% stock and
-  35% sector-group caps. This is the only path that reflects the live weighting.
-- Otherwise the book starts from equal weights and applies the same caps. That
-  is an explicitly labelled research proxy: point-in-time float capitalisation
-  is not available from the configured providers, and applying today's float
-  caps to a past date would be look-ahead bias.
-
-The publisher records which path each rebalance took in ``methodology`` and in
-every ``holdings_log`` entry, so an equal-weight proxy is never presented as a
-validated test of the live sizing rule.
+Historical size uses dated shares outstanding when the selected book has complete
+coverage. A missing size observation invokes the labelled equal-weight fallback.
+Both paths apply the same concentration constraints.
 """
 
 from __future__ import annotations
@@ -94,7 +81,7 @@ def _performance_statistics(values: pd.Series, *, origin: float | None = None) -
     base = float(origin) if origin is not None else float(clean.iloc[0])
     total = float(clean.iloc[-1]) / base - 1.0 if base > 0 else None
     days = max(1, (clean.index[-1] - clean.index[0]).days)
-    drawdown = clean / clean.cummax() - 1.0
+    drawdown = clean / clean.cummax().clip(lower=base) - 1.0
 
     return {
         "total_return": round(total * 100.0, 1) if total is not None else None,
@@ -245,19 +232,19 @@ def _mark_cash_dividend_account(
     return sum(holdings.values()) + cash
 
 
-def _cash_dividend_benchmark(series) -> pd.Series:
+def _cash_dividend_benchmark(series, start=None) -> pd.Series:
     """Price return with distributions retained as cash, normalized to 100."""
     prices, dividends = _price_cash_frames({series.symbol: series})
     if prices.empty:
         return pd.Series(dtype=float)
-    frame = prices[series.symbol]
+    frame = prices[series.symbol].loc[start:]
     distributions = dividends[series.symbol]
     shares = 100.0 / float(frame.iloc[0])
     cash = 0.0
     values = []
     for stamp, price in frame.items():
         distribution = float(distributions.loc[stamp])
-        if distribution > 0:
+        if stamp != frame.index[0] and distribution > 0:
             cash += shares * distribution
         values.append(shares * float(price) + cash)
     return pd.Series(values, index=frame.index, dtype=float)
@@ -559,7 +546,7 @@ def run_backtest(
             return position if position >= 0 else None
 
         scores = cross_section_at(candidates, lookup, include=historical_universe_eligible)
-        if len(scores) < 5:
+        if len(scores) < (top_n or 5):
             continue
         ranked = sorted(scores.values(), key=selection_sort_key)
         selected = [row["symbol"] for row in ranked[:_selection_count(ranked, top_n)]]
@@ -650,6 +637,7 @@ def run_backtest(
                 start,
                 price_cash,
             )
+            price_cash = price_nav_before - sum(price_holdings.values())
             target_values = {
                 symbol: nav_before * (event["weights"][symbol] / 100.0)
                 for symbol in targets
@@ -667,7 +655,7 @@ def run_backtest(
             price_trade_notional = sum(
                 abs(price_target_values.get(symbol, 0.0) - price_holdings.get(symbol, 0.0))
                 for symbol in set(price_holdings) | set(targets)
-            ) + price_cash
+            )
 
         cost = trade_notional * (transaction_cost_rate + slippage_rate)
         price_cost = price_trade_notional * (transaction_cost_rate + slippage_rate)
@@ -680,10 +668,9 @@ def run_backtest(
             for symbol in targets
         }
         price_holdings = {
-            symbol: price_nav_after_trade * (event["weights"][symbol] / 100.0)
+            symbol: (price_nav_after_trade - price_cash) * (event["weights"][symbol] / 100.0)
             for symbol in targets
         }
-        price_cash = 0.0
         previous_prices = {
             symbol: float(prices.at[start, symbol])
             for symbol in targets
@@ -752,10 +739,7 @@ def run_backtest(
         ]
         if not closes.empty:
             benchmark_series[symbol] = closes / closes.iloc[0] * 100.0
-            cash_values = _cash_dividend_benchmark(series).loc[
-                (series.frame.index >= strategy.index[0])
-                & (series.frame.index <= strategy.index[-1])
-            ]
+            cash_values = _cash_dividend_benchmark(series, strategy.index[0]).loc[:strategy.index[-1]]
             if not cash_values.empty:
                 price_benchmark_series[symbol] = cash_values / cash_values.iloc[0] * 100.0
 
@@ -781,7 +765,7 @@ def run_backtest(
         ),
     }
 
-    drawdown = (strategy / strategy.cummax() - 1.0) * 100.0
+    drawdown = (strategy / strategy.cummax().clip(lower=100.0) - 1.0) * 100.0
     monthly = strategy.resample("ME").last().dropna()
     monthly_benchmarks = {
         symbol: values.resample("ME").last().dropna()
@@ -811,7 +795,7 @@ def run_backtest(
             )
             entry[symbol.lower()] = round((float(benchmark_year.iloc[-1]) / benchmark_base - 1) * 100, 1)
         annual.append(entry)
-    annual = annual[-8:]
+
 
     total = float(strategy.iloc[-1] / 100.0)
     days = max(1, (strategy.index[-1] - strategy.index[0]).days)

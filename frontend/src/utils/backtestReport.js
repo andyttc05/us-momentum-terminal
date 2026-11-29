@@ -20,8 +20,8 @@ function maxNonNegative(value) {
  * point. Used for account balances; the investment drawdown uses the same
  * definition applied to the unitized NAV.
  */
-export function drawdownFromValues(values) {
-  let peak = 0;
+export function drawdownFromValues(values, origin = 0) {
+  let peak = origin;
   return values.map((value) => {
     if (!finite(value)) return null;
     peak = Math.max(peak, value);
@@ -36,8 +36,8 @@ export function drawdownFromValues(values) {
  * and `recoveryDate` the first observation back at the peak (null when the
  * series never recovers inside the window).
  */
-export function analyzeDrawdown(values, dates) {
-  const series = drawdownFromValues(Array.isArray(values) ? values : []);
+export function analyzeDrawdown(values, dates, origin = 0) {
+  const series = drawdownFromValues(Array.isArray(values) ? values : [], origin);
   const dated = Array.isArray(dates) ? dates : [];
   const result = {
     series,
@@ -51,7 +51,7 @@ export function analyzeDrawdown(values, dates) {
   };
   if (!series.length) return result;
 
-  let runningPeak = 0;
+  let runningPeak = origin;
   let runningPeakIndex = 0;
   let deepest = 0;
   let deepestPeakIndex = 0;
@@ -76,7 +76,7 @@ export function analyzeDrawdown(values, dates) {
   result.peakDate = dated[deepestPeakIndex] ?? null;
   result.troughIndex = deepestTroughIndex;
   result.troughDate = dated[deepestTroughIndex] ?? null;
-  const peakLevel = values[deepestPeakIndex];
+  const peakLevel = Math.max(origin, values[deepestPeakIndex]);
   for (let index = deepestTroughIndex + 1; index < values.length; index += 1) {
     if (finite(values[index]) && finite(peakLevel) && values[index] >= peakLevel) {
       result.recoveryIndex = index;
@@ -822,7 +822,7 @@ export function calculateXirr(cashflows) {
  * exports all read this object, so a cashflow can never be applied on one path
  * and ignored on another.
  */
-export function buildBacktestAnalysis(window, config = {}, backendAccounts = null) {
+export function buildBacktestAnalysis(window, config = {}, backendAccounts = null, periodTables = null) {
   if (!window?.dates?.length) return null;
   const accounts = buildPortfolioAccounts(window, config, backendAccounts);
   const strategy = accounts.strategy;
@@ -845,9 +845,9 @@ export function buildBacktestAnalysis(window, config = {}, backendAccounts = nul
     relativeToSpyPct: finite(benchmarkReturn) && finite(strategy.timeWeightedReturnPct)
       ? strategy.timeWeightedReturnPct - benchmarkReturn
       : null,
-    annualRows: calculatePeriodReturns({ ...window, frequency: "annual" }),
-    quarterlyRows: calculatePeriodReturns({ ...window, frequency: "quarterly" }),
-    monthlyRows: calculatePeriodReturns({ ...window, frequency: "monthly" }),
+    annualRows: periodTables?.annualRows ?? calculatePeriodReturns({ ...window, frequency: "annual" }),
+    quarterlyRows: periodTables?.quarterlyRows ?? calculatePeriodReturns({ ...window, frequency: "quarterly" }),
+    monthlyRows: periodTables?.monthlyRows ?? calculatePeriodReturns({ ...window, frequency: "monthly" }),
     inflation: window.inflation ?? null,
   };
 }

@@ -13,7 +13,7 @@
  * then constrains the book to the same limits the server enforces (≤ 9% per
  * name, ≤ 35% per sector group) by bisection on a common scale factor.
  *
- * The mirror source is `data-service/app/portfolio.py`
+ * The mirror source is `strategy/portfolio.py`
  * (`raw_weights`, `_apply_caps`, `SECTOR_GROUPS`). Change one, change the other;
  * `tests/portfolio-live-weights.test.mjs` reads the Python file so the sector
  * grouping cannot drift silently.

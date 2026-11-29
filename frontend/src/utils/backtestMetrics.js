@@ -8,7 +8,7 @@
  * This module therefore *reuses* those values whenever the selected window is
  * exactly that published window. It only derives metrics when the user narrows
  * the window with the date pickers, because no backend metric exists for an
- * arbitrary sub-range. The derived path mirrors `data-service/app/backtest.py`
+ * arbitrary sub-range. The derived path mirrors `strategy/backtest.py`
  * exactly (365-day CAGR basis, sample standard deviation, zero risk-free rate)
  * so a sub-range can never use a different convention from the published one.
  */
@@ -66,7 +66,7 @@ export function calculateSeriesStatistics(values, dates, origin = null) {
   const downsideDeviation = downside.length
     ? Math.sqrt(downside.reduce((total, value) => total + value ** 2, 0) / downside.length)
     : 0;
-  let peak = values[0];
+  let peak = base;
   let maximumDrawdown = 0;
   values.forEach((value) => {
     peak = Math.max(peak, value);

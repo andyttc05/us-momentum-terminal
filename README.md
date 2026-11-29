@@ -7,6 +7,32 @@ momentum strategy, and constructing a diversified model portfolio with historica
 
 ![US Momentum Terminal overview](docs/screenshots/overview-desktop.png)
 
+## Run the local research terminal
+
+With Python 3.11–3.13 installed, launch `start.command` (macOS/Linux) or
+`start.bat` (Windows). Initial setup installs the pinned dependencies. The
+launcher opens the application at <http://127.0.0.1:8787>. The compiled local
+interface is included so this workflow also works without Node.js.
+
+Choose **Fixed research** in the date/status dialog to reproduce the supplied
+experiment, or **Live application** to use the included November 25 snapshot
+and refresh from Yahoo Finance. The hosted application uses GitHub Pages
+publications and the Cloudflare broker. Both terminals use the shared strategy
+modules in `strategy/` and common React views in `frontend/src/`.
+
+The [research report](Report.pdf), [executed notebook](analysis.ipynb),
+[data dictionary](data/README.md) and [exported results](results/) accompany
+the experiment. With the local Python environment active, reproduce the figures
+and tables with:
+
+```sh
+python -m jupyter nbconvert --execute --to notebook --inplace analysis.ipynb
+```
+
+For the report's backtest, select Top 100, April 2, 2018 through November 17,
+2026, $10,000, semiannual rebalancing, reinvested dividends, no cash flows,
+no inflation adjustment and the All chart range.
+
 ## What is momentum investing?
 
 Momentum investing is based on a simple observation: stocks that have performed strongly over the

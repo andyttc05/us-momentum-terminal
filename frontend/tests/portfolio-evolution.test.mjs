@@ -30,8 +30,9 @@ function readJson(path) {
   return JSON.parse(readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8"));
 }
 
-const top20 = readJson("../public/data/backtests/top20/semiannual.json");
-const top100 = readJson("../public/data/backtests/top100/semiannual.json");
+const { top20, top100 } = process.env.TERMINAL_URL
+  ? (await (await fetch(process.env.TERMINAL_URL + "/api/snapshot?mode=research")).json()).backtest
+  : { top20: readJson("../public/data/backtests/top20/semiannual.json"), top100: readJson("../public/data/backtests/top100/semiannual.json") };
 const top20Events = normalizePortfolioEvents(top20);
 const top100Events = normalizePortfolioEvents(top100);
 
@@ -519,9 +520,11 @@ test("CSV and workbook exports include every matching row, not only the first pa
     selectedEvent: top100Events[0],
     rows: retained,
   });
-  assert.equal(retained.length, 95);
-  assert.equal(exportData.rowCount, 95);
-  assert.equal(exportData.csv.split("\r\n").length, 96);
+  const previous = new Set(top100Events[1].holdings.map(row => row.ticker));
+  const expected = top100Events[0].holdings.filter(row => previous.has(row.ticker)).length;
+  assert.equal(retained.length, expected);
+  assert.equal(exportData.rowCount, expected);
+  assert.equal(exportData.csv.split("\r\n").length, expected + 1);
   const holdingsSheet = exportData.workbookSheets[0];
   assert.equal(holdingsSheet.name, "Historical Holdings");
   assert.deepEqual(holdingsSheet.rows[0], [
@@ -534,7 +537,7 @@ test("CSV and workbook exports include every matching row, not only the first pa
     "Signal Date",
     "Execution Date",
   ]);
-  assert.equal(holdingsSheet.rows.length, 96);
+  assert.equal(holdingsSheet.rows.length, expected + 1);
   assert.equal(holdingsSheet.rows[1][4], "Current Target Weight");
   assert.equal(typeof holdingsSheet.rows[1][3], "number");
   assert.equal(holdingsSheet.rows[1][3], Number(retained[0].change.toFixed(4)));

@@ -11,7 +11,8 @@
     "test:sites": "npm run build && node --test tests/sites-worker.test.mjs",
     "data:install": "python3 -m venv ../.venv-datatest && ../.venv-datatest/bin/pip install -r ../data-service/requirements.txt",
     "data:serve": "cd .. && PYTHONPATH=data-service .venv-datatest/bin/python -m uvicorn app.main:app --port 8787",
-    "data:test": "cd .. && .venv-datatest/bin/python data-service/tests/verify.py"
+    "data:test": "cd .. && .venv-datatest/bin/python data-service/tests/verify.py",
+    "build:local": "node scripts/build-local.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

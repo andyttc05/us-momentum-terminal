@@ -22,7 +22,9 @@ import {
 } from "../src/utils/universeState.js";
 
 const source = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
-const publication = JSON.parse(source("../public/data/publication.json"));
+const publication = process.env.TERMINAL_URL
+  ? await (await fetch(process.env.TERMINAL_URL + "/api/snapshot?mode=research")).json()
+  : JSON.parse(source("../public/data/publication.json"));
 
 function memoryStorage(initial = {}) {
   const values = new Map(Object.entries(initial));
@@ -194,7 +196,7 @@ test("Overview, Screener and Portfolio read the one active dataset", () => {
   // The Screener is a research table with its own scope (All / Top 100): it
   // ranks names, it does not decide which book the rest of the app reads.
   assert.doesNotMatch(screener, /useUniverse|activateUniverse/);
-  assert.match(screener, /const \[scope, setScope\] = useState\("top100"\)/);
+  assert.match(screener, /const \[scope, setScope\] = useState\("all"\)/);
   assert.match(screener, /datasetForUniverse\(data, "top100"\)/);
   // A pending universe stays in the draft until the run is submitted.
   assert.match(backtesting, /portfolio: universe,/);

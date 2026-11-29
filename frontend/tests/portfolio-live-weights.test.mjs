@@ -13,7 +13,7 @@ import {
 
 const source = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 const portfolioPage = source("../src/PortfolioPage.jsx");
-const portfolioPy = source("../../data-service/app/portfolio.py");
+const portfolioPy = source("../../strategy/portfolio.py");
 
 /** Rows shaped like liveSignals: rank, ticker, sector, score, floatMarketCap. */
 function book(count, { sectorFor = () => "Technology", capFor = (index) => 1e10 * (index + 1), scoreFor = () => 3 } = {}) {
@@ -47,7 +47,7 @@ test("the sector grouping mirrors the server's SECTOR_GROUPS", () => {
   assert.deepEqual(
     Object.fromEntries(pairs),
     { ...LIVE_SECTOR_GROUPS },
-    "frontend sector groups drifted from data-service/app/portfolio.py",
+    "frontend sector groups drifted from strategy/portfolio.py",
   );
 });
 

@@ -62,8 +62,9 @@ from .portfolio import (
 from .providers.registry import registry
 from .universe import (
     BENCHMARKS,
-    HISTORICAL_BACKTEST_TICKERS,
+    RESEARCH_TICKERS,
     MEMBER_BY_TICKER,
+    LIVE_PRICE_TICKERS,
     TICKERS,
     normalize_sector,
 )
@@ -74,8 +75,8 @@ _BUILD_LOCK = threading.Lock()
 PERFORMANCE_PERIODS = ("1Y", "3Y", "5Y", "All")
 SERIES_COLORS = {"strategy": "#FFC83D", "spy": "#69A5F5", "spmo": "#AA8BF2"}
 SUPPORTED_EXCHANGES = {"NYSE", "NASDAQ", "NYSE American"}
-UNIVERSE_VERSION = "2026-11-12-live200-v2"
-PUBLICATION_VERSION = "2026-11-14-cashflow-accounts-v14"
+UNIVERSE_VERSION = "2026-11-29-live199-v3"
+PUBLICATION_VERSION = "2026-11-29-research-accounting-v15"
 # The two published universes. Every page reads one of these datasets; there is
 # no third "20%" variant and no page-local selection.
 DATASET_UNIVERSES = ("top100", "top20")
@@ -651,7 +652,7 @@ def load_cached_backtest_series(
     all cache namespaces fall back to the normal bounded loader.
     """
     years = years or settings.history_years
-    requested = list(dict.fromkeys(symbols or [*HISTORICAL_BACKTEST_TICKERS, *BENCHMARKS]))
+    requested = list(dict.fromkeys(symbols or [*RESEARCH_TICKERS, *BENCHMARKS]))
     namespaces = (
         ("yahoo_bars", "yahoo", "Yahoo Finance"),
         ("twelvedata_bars", "twelvedata", "Twelve Data"),
@@ -747,7 +748,7 @@ def run_historical_backtest(
 ) -> dict:
     """Run one requested historical backtest against cache-backed provider bars."""
     series_map = load_cached_backtest_series()
-    universe_set = set(HISTORICAL_BACKTEST_TICKERS) & set(series_map)
+    universe_set = set(RESEARCH_TICKERS) & set(series_map)
     sector_by_symbol = {
         symbol: MEMBER_BY_TICKER[symbol].sector
         for symbol in universe_set
@@ -1214,7 +1215,7 @@ def _backtest_block(backtest: dict) -> dict:
         base = float(aligned.iloc[0])
         return [round(float(value) / base * 100, 2) for value in aligned]
 
-    drawdown = ((strategy / strategy.cummax()) - 1) * 100
+    drawdown = ((strategy / strategy.cummax().clip(lower=100.0)) - 1) * 100
     return {
         "available": True,
         "start": backtest["start"],
@@ -1592,7 +1593,7 @@ def build_publication(force: bool = False, progress=None, previous_publication: 
         fundamental_fallbacks = _verified_fundamental_fallbacks(
             [previous_publication, seed_publication]
         )
-        symbols = list(TICKERS) + list(BENCHMARKS)
+        symbols = list(LIVE_PRICE_TICKERS) + list(BENCHMARKS)
         if progress:
             progress("loading_bars", 0, len(symbols))
         results, failures = load_series(symbols, progress=progress)
@@ -1619,6 +1620,8 @@ def build_publication(force: bool = False, progress=None, previous_publication: 
         if progress:
             progress("scoring", len(quotes), len(loaded_tickers))
         universe_map, universe_excluded, dollar_volumes = _assess_universe(series_map, quotes)
+        universe_excluded.append({"symbol": "PARA", "stage": "universe", "category": "security_type",
+                                  "reason": "Unresolved security identity"})
         scored, momentum_excluded = compute_snapshot(universe_map)
         for row in momentum_excluded:
             row["stage"] = "momentum"
@@ -1685,9 +1688,9 @@ def build_publication(force: bool = False, progress=None, previous_publication: 
 
         stocks = _stock_rows(scored, series_map, quotes)
         benchmark_map = {symbol: series_map[symbol] for symbol in BENCHMARKS if symbol in series_map}
-        backtest_map = {**{symbol: series_map[symbol] for symbol in TICKERS if symbol in series_map}, **benchmark_map}
+        backtest_map = {**{symbol: series_map[symbol] for symbol in RESEARCH_TICKERS if symbol in series_map}, **benchmark_map}
 
-        backtest_universe = set(HISTORICAL_BACKTEST_TICKERS) & set(universe_map)
+        backtest_universe = set(RESEARCH_TICKERS) & set(universe_map)
         backtest_sectors = {
             symbol: MEMBER_BY_TICKER[symbol].sector
             for symbol in backtest_universe
@@ -1736,6 +1739,9 @@ def build_publication(force: bool = False, progress=None, previous_publication: 
             cashflow_frequency="monthly",
             cashflow_direction="inflow",
         )
+        for label, book in (("Top 100", top100), ("Top 20", top20)):
+            if not book.get("available"):
+                raise ValueError(f"{label} backtest unavailable: {book.get('reason')}")
         backtest_schedules = {
             "top100": {"semiannual": top100},
             "top20": {"semiannual": top20},
@@ -1768,7 +1774,7 @@ def build_publication(force: bool = False, progress=None, previous_publication: 
             for portfolio_id, target_holdings in (("top100", 100), ("top20", 20))
         }
         diagnostics = _refresh_diagnostics(
-            requested_symbols=list(TICKERS),
+            requested_symbols=list(LIVE_PRICE_TICKERS),
             results=results,
             series_map=series_map,
             failures=failures,
@@ -1943,7 +1949,7 @@ def build_publication(force: bool = False, progress=None, previous_publication: 
                 "providers": registry.status(),
             },
             "universe": {
-                "requested": len(TICKERS),
+                "requested": len(LIVE_PRICE_TICKERS),
                 "loaded": scanned_count,
                 "scanned": scanned_count,
                 "fresh": fresh_count,

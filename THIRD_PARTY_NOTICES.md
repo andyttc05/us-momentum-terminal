@@ -34,6 +34,10 @@ applicable provider terms. For commercial or redistribution-sensitive use,
 replace the unofficial Yahoo path with a provider licence that explicitly
 permits the intended publication.
 
+The local reproducibility dataset includes dated Yahoo Finance observations and
+BLS CPI observations obtained through FRED. Provider terms also apply to these
+frozen inputs and the included starting snapshot.
+
 ## Third-party libraries, fonts and icons
 
 | Component | License |
@@ -45,6 +49,11 @@ permits the intended publication.
 | yfinance, pandas, NumPy | Apache-2.0 / BSD as applicable |
 | exchange-calendars | MIT |
 | requests | Apache-2.0 |
+| Matplotlib | Matplotlib license |
+| Jupyter ecosystem | BSD and other component-specific licenses |
+| fflate | MIT |
+| SheetJS xlsx | Apache-2.0 |
+| Nunito Sans | [SIL Open Font License 1.1](frontend/src/assets/Nunito-Sans-OFL.txt) |
 
 These remain subject to their own original licenses. See each dependency's own
 distribution for the authoritative terms.

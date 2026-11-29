@@ -29,7 +29,7 @@ from app.snapshot import (  # noqa: E402
 )
 from app.snapshot import load_cached_backtest_series  # noqa: E402
 from app.size_history import _merged_history  # noqa: E402
-from app.universe import HISTORICAL_BACKTEST_TICKERS, MEMBER_BY_TICKER  # noqa: E402
+from app.universe import RESEARCH_TICKERS, MEMBER_BY_TICKER  # noqa: E402
 
 DEFAULT_OUTPUT = ROOT / "frontend" / "public" / "data"
 DEFAULT_SEED = ROOT / "data-service" / "seed" / "publication.json"
@@ -70,7 +70,7 @@ def build_backtest_inputs() -> dict:
         return [float(value) if value is not None and value == value else None for value in values]
 
     symbols = {}
-    for symbol in [*HISTORICAL_BACKTEST_TICKERS, "SPY", "SPMO"]:
+    for symbol in [*RESEARCH_TICKERS, "SPY", "SPMO"]:
         series = series_map.get(symbol)
         if series is None or not series.adjusted:
             continue
@@ -92,7 +92,7 @@ def build_backtest_inputs() -> dict:
         "schemaVersion": BACKTEST_INPUT_VERSION,
         "generatedAt": _now().isoformat(timespec="seconds"),
         "asOf": max((value["dates"][-1] for value in symbols.values() if value["dates"]), default=None),
-        "universe": [symbol for symbol in HISTORICAL_BACKTEST_TICKERS if symbol in symbols],
+        "universe": [symbol for symbol in RESEARCH_TICKERS if symbol in symbols],
         "benchmarks": [symbol for symbol in ("SPY", "SPMO") if symbol in symbols],
         "symbols": symbols,
     }
@@ -275,7 +275,7 @@ def validate_static_directory(
                 errors.append("browser backtest inputs are empty or unsupported")
             if not set(inputs.get("benchmarks") or ()) >= {"SPY", "SPMO"}:
                 errors.append("browser backtest inputs are missing SPY or SPMO")
-            if len(inputs.get("universe") or []) < round(len(HISTORICAL_BACKTEST_TICKERS) * 0.95):
+            if len(inputs.get("universe") or []) < round(len(RESEARCH_TICKERS) * 0.95):
                 errors.append("browser backtest inputs do not cover 95% of the historical universe")
             symbols = inputs.get("symbols") or {}
             for ticker in [*(inputs.get("universe") or []), "SPY", "SPMO"]:

@@ -1370,12 +1370,12 @@ class BacktestMetricsTests(unittest.TestCase):
         self.assertEqual(self.result["metrics"]["risk_free_rate"], 0.0)
 
     def test_max_drawdown_is_measured_from_the_running_peak(self):
-        running_peak = self.nav.cummax()
+        running_peak = self.nav.cummax().clip(lower=100)
         expected = float(((self.nav / running_peak) - 1.0).min() * 100.0)
         self.assertAlmostEqual(self.result["metrics"]["max_drawdown"], expected, places=1)
         self.assertLessEqual(self.result["metrics"]["max_drawdown"], 0.0)
         self.assertLessEqual(min(self.result["drawdown"]), 0.0)
-        self.assertGreaterEqual(max(self.result["drawdown"]), -1e-9)
+        np.testing.assert_allclose(self.result["drawdown"], (self.nav / running_peak - 1) * 100)
 
     def test_drawdown_is_never_positive_and_returns_to_zero_at_a_new_high(self):
         peak = self.nav.iloc[0]

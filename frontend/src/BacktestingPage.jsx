@@ -235,7 +235,7 @@ function buildWindow(block, startDate, endDate, range = "All", reinvestDividends
   const spy = normalizeBenchmark(sourceSpy);
   const spmo = normalizeBenchmark(sourceSpmo);
   const drawdown = [];
-  let peak = strategy[0];
+  let peak = startsAtBacktestOrigin ? 100 : strategy[0];
   strategy.forEach((value) => {
     peak = Math.max(peak, value);
     drawdown.push((value / peak - 1) * 100);
@@ -1175,6 +1175,7 @@ export function BacktestingPage({ hidden = false, onSelectStock }) {
     runBacktest: executeBacktest,
     setStrategyRebalanceFrequency,
     backtestJobEnabled,
+    serverAccountView = false,
     dataMode,
   } = useMarket();
   const { universe, selectUniverse, activeUniverse, activateUniverse } = useUniverse();
@@ -1407,11 +1408,11 @@ export function BacktestingPage({ hidden = false, onSelectStock }) {
   const reportWindow = useMemo(
     () => {
       if (!nominalReportWindow) return null;
-      if (!submittedConfig?.inflationAdjusted) return nominalReportWindow;
+      if (serverAccountView || !submittedConfig?.inflationAdjusted) return nominalReportWindow;
       const adjusted = applyInflationAdjustment(nominalReportWindow, cpi);
       return adjusted.available === false ? null : adjusted;
     },
-    [cpi, nominalReportWindow, submittedConfig?.inflationAdjusted],
+    [serverAccountView, cpi, nominalReportWindow, submittedConfig?.inflationAdjusted],
   );
   const nominalChartWindow = useMemo(
     () => submittedConfig
@@ -1428,18 +1429,20 @@ export function BacktestingPage({ hidden = false, onSelectStock }) {
   const chartWindow = useMemo(
     () => {
       if (!nominalChartWindow) return null;
-      if (!submittedConfig?.inflationAdjusted) return nominalChartWindow;
+      if (serverAccountView || !submittedConfig?.inflationAdjusted) return nominalChartWindow;
       const adjusted = applyInflationAdjustment(nominalChartWindow, cpi);
       return adjusted.available === false ? null : adjusted;
     },
-    [cpi, nominalChartWindow, submittedConfig?.inflationAdjusted],
+    [serverAccountView, cpi, nominalChartWindow, submittedConfig?.inflationAdjusted],
   );
   const analysis = useMemo(
     () => (reportWindow && submittedConfig
       ? buildBacktestAnalysis(
         reportWindow,
         submittedConfig,
-        submittedConfig.inflationAdjusted ? null : resultBlock?.cashflowAccounts,
+        resultBlock?.viewAccounts ?? (submittedConfig.inflationAdjusted ? null
+          : submittedConfig.reinvestDividends ? resultBlock?.cashflowAccounts : resultBlock?.priceCashflowAccounts),
+        reportWindow.fullWindow ? resultBlock?.periodTables : null,
       )
       : null),
     [reportWindow, resultBlock, submittedConfig],
@@ -1474,16 +1477,16 @@ export function BacktestingPage({ hidden = false, onSelectStock }) {
   const metrics = useMemo(
     () => computeWindowMetrics(
       reportWindow,
-      submittedConfig?.reinvestDividends && !submittedConfig?.inflationAdjusted
+      resultBlock?.viewMetrics ?? (submittedConfig?.reinvestDividends && !submittedConfig?.inflationAdjusted
         ? resultBlock?.metrics ?? null
-        : null,
+        : null),
     ),
     [reportWindow, resultBlock, submittedConfig?.inflationAdjusted, submittedConfig?.reinvestDividends],
   );
   // One drawdown, measured on the unitized total-return NAV: it is the standard
   // investment risk metric and it cannot be moved by a deposit or a withdrawal.
   const investmentDrawdown = useMemo(
-    () => (reportWindow ? analyzeDrawdown(reportWindow.strategy, reportWindow.dates) : null),
+    () => (reportWindow ? analyzeDrawdown(reportWindow.strategy, reportWindow.dates, reportWindow.startsAtBacktestOrigin ? 100 : 0) : null),
     [reportWindow],
   );
   const drawdownMax = Number.isFinite(metrics?.maxDrawdown)
@@ -1551,6 +1554,10 @@ export function BacktestingPage({ hidden = false, onSelectStock }) {
         end: normalizedDraft.endDate,
         rebalance_frequency: normalizedDraft.rebalanceFrequency,
         initial_capital: normalizedDraft.initialCapital,
+        ...(serverAccountView && {
+          reinvest_dividends: normalizedDraft.reinvestDividends,
+          inflation_adjusted: normalizedDraft.inflationAdjusted,
+        }),
         cashflow_enabled: normalizedDraft.cashflowEnabled,
         cashflow_amount: normalizedDraft.contributionAmount,
         cashflow_frequency: normalizedDraft.contributionFrequency,
