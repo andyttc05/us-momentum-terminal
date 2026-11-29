@@ -33,7 +33,7 @@ function backtestExport(portfolio = "top100") {
   return {
     block,
     data: buildBacktestExportData({
-      window: { ...block, startsAtBacktestOrigin: true },
+      window: { ...block, startsAtBacktestOrigin: true, fullWindow: true },
       block,
       config: backtestConfig(block, portfolio),
       stocks: publication.stocks,
@@ -170,9 +170,10 @@ test("Backtesting CSV and workbook retain every configured trading date", async 
   assert.deepEqual(benchmarkSheet.rows.slice(1).map((row) => row[0]), ["SPY", "SPMO"]);
   const summarySheet = data.workbookSheets.find((sheet) => sheet.name === "Performance Summary");
   const summary = new Map(summarySheet.rows.slice(1).map(([label, value]) => [label, value]));
-  // The published metric is rounded to one decimal; the workbook retains the
-  // linked unrounded return.
-  assert.ok(Math.abs(summary.get("Total Return") - block.metrics.cumulative_return) <= 0.05);
+  // A complete reporting window uses the authoritative metric, as the page does.
+  assert.equal(summary.get("Total Return"), block.metrics.cumulative_return);
+  // The daily NAV is rounded to cents and the published return to tenths.
+  assert.ok(Math.abs(block.strategy.at(-1) - 100 - block.metrics.cumulative_return) <= 0.055);
   assert.equal(summary.get("Final Portfolio Value"), data.workbookSheets[0].rows.at(-1)[1]);
 
   const { workbook, archive } = await readWorkbook(data.workbookSheets);
