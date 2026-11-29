@@ -599,13 +599,6 @@ def share_history(symbol: str, start: str, end: str) -> list[list] | None:
     return points or None
 
 
-def cache_ttl() -> int:
-    """Bars go stale quickly while the market is open, slowly once it is closed."""
-    from ..clock import market_state  # local import avoids a cycle
-
-    return settings.ttl_bars_intraday if market_state()["is_open"] else settings.ttl_bars_closed
-
-
 def _num(value) -> float | None:
     try:
         if value is None:
