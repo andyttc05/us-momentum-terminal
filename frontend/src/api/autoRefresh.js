@@ -32,12 +32,14 @@ export function automaticRefreshClaimed() {
  */
 export async function runAutomaticRefresh({
   load,
+  shouldRefresh = () => true,
   getChallenge,
   refresh,
   isMounted = () => true,
 }) {
   if (!claimAutomaticRefresh() || !isMounted()) return { started: false };
   await load();
+  if (!shouldRefresh()) return { started: false };
   if (!isMounted()) return { started: true, cancelled: true };
   try {
     const challengeToken = await getChallenge();

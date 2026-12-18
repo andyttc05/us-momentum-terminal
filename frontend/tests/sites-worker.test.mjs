@@ -54,3 +54,26 @@ test("emits the files required by Sites packaging", async () => {
   await access(new URL("../dist/server/index.js", import.meta.url));
   await access(new URL("../dist/.openai/hosting.json", import.meta.url));
 });
+
+test("the dashboard fits cache and references the exact verified account schedules", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { createHash } = await import("node:crypto");
+  const { publicationMatchesManifest } = await import("../src/api/publicationStatus.js");
+  const dir = new URL("../dist/client/data/", import.meta.url);
+  const load = (name) => readFile(new URL(name, dir), "utf8");
+  const text = await load("dashboard.json");
+  assert.ok(text.length < 3_490_000);
+  const dashboard = JSON.parse(text);
+  assert.ok(publicationMatchesManifest(dashboard, JSON.parse(await load("manifest.json"))));
+  const publication = JSON.parse(await load("publication.json"));
+  // JSON serialization normalizes negative zero. Compare the browser wire format.
+  assert.equal(JSON.stringify(dashboard.datasets), JSON.stringify(publication.datasets));
+  for (const [book, block] of Object.entries(dashboard.backtest)) {
+    assert.equal(block.cashflowAccounts, undefined);
+    for (const [frequency, digest] of Object.entries(block.scheduleHashes)) {
+      const file = await load(`backtests/${book}/${frequency}.json`);
+      assert.equal(createHash("sha256").update(file).digest("hex"), digest);
+      if (frequency === "semiannual") assert.deepEqual(JSON.parse(file), publication.backtest[book]);
+    }
+  }
+});

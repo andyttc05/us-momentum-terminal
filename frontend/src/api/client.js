@@ -26,7 +26,7 @@ export class ApiError extends Error {
   }
 }
 
-async function staticRequest(path, { timeout = 20_000, revalidate = false } = {}) {
+async function staticRequest(path, { timeout = 20_000, revalidate = false, digest = null } = {}) {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeout);
   const url = `${STATIC_BASE}/${path}`;
@@ -45,6 +45,15 @@ async function staticRequest(path, { timeout = 20_000, revalidate = false } = {}
           : `Published data request failed (HTTP ${response.status}).`,
         { status: response.status, code: response.status === 404 ? "missing_snapshot" : "static_failed" },
       );
+    }
+    if (digest) {
+      const bytes = await response.arrayBuffer();
+      const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+      const actual = Array.from(hash, (n) => n.toString(16).padStart(2, "0")).join("");
+      if (actual !== digest) {
+        throw new ApiError("Published schedule changed. Reload the latest snapshot.", { code: "publication_mismatch" });
+      }
+      return JSON.parse(new TextDecoder().decode(bytes));
     }
     return await response.json();
   } catch (error) {
@@ -141,23 +150,34 @@ async function devCall(method, ...args) {
   return developmentApi[method](...args);
 }
 
+async function dashboard(revalidate) {
+  try {
+    return await staticRequest("dashboard.json", { revalidate, timeout: 90_000 });
+  } catch (error) {
+    // Older releases and unbuilt static development trees only have the full file.
+    if (error.status !== 404) throw error;
+    return staticRequest("publication.json", { revalidate, timeout: 120_000 });
+  }
+}
+
 export const api = {
   dataMode: DATA_MODE,
   snapshot: ({ force = false } = {}) => DATA_MODE === "static"
-    ? dedupe(force ? "snapshot:revalidate" : "snapshot", () => staticRequest("publication.json", { revalidate: force }))
+    ? dedupe(force ? "snapshot:revalidate" : "snapshot", () => dashboard(force))
     : devCall("snapshot"),
   stock: (ticker) => {
     const symbol = String(ticker ?? "").trim().toUpperCase();
     return DATA_MODE === "static"
-      ? dedupe(`stock:${symbol}`, () => staticRequest(`stocks/${encodeURIComponent(symbol)}.json`))
+      ? dedupe(`stock:${symbol}`, () => staticRequest(`stocks/${encodeURIComponent(symbol)}.json`, { revalidate: true }))
       : devCall("stock", symbol);
   },
   manifest: ({ force = false } = {}) => DATA_MODE === "static"
     ? dedupe(force ? "manifest:revalidate" : "manifest", () => staticRequest("manifest.json", { revalidate: force }))
     : devCall("manifest"),
-  backtestSchedule: (portfolio, frequency) => dedupe(
-    `backtest:${portfolio}:${frequency}`,
-    () => staticRequest(`backtests/${encodeURIComponent(portfolio)}/${encodeURIComponent(frequency)}.json`),
+  backtestSchedule: (portfolio, frequency, digest) => dedupe(
+    `backtest:${portfolio}:${frequency}:${digest ?? ""}`,
+    () => staticRequest(`backtests/${encodeURIComponent(portfolio)}/${encodeURIComponent(frequency)}.json`,
+      { revalidate: true, timeout: 90_000, digest }),
   ),
   backtestInputs: () => dedupe("backtest-inputs", () => staticRequest("backtest-inputs.json", { timeout: 90_000 })),
   backtest: (config) => devCall("backtest", config),
@@ -165,7 +185,7 @@ export const api = {
   // published schedules never touch this path.
   backtestJob: (config, options) => backtestClient.run(config, options),
   backtestJobEnabled: backtestClient.enabled,
-  refresh: () => DATA_MODE === "static" ? staticRequest("publication.json", { revalidate: true }) : devCall("refresh"),
+  refresh: () => DATA_MODE === "static" ? dashboard(true) : devCall("refresh"),
   requestMarketRefresh: (challengeToken) => DATA_MODE === "static"
     ? requestRefreshBroker(challengeToken)
     : devCall("refresh"),

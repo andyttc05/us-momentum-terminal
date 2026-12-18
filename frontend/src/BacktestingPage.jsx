@@ -34,6 +34,7 @@ import { Toast } from "./components/Toast.jsx";
 import { UpdateBar } from "./components/UpdateBar.jsx";
 import { useElementSize } from "./components/useElementSize.js";
 import { useMediaQuery } from "./components/useMediaQuery.js";
+import { api } from "./api/client.js";
 import { useMarket } from "./api/MarketProvider.jsx";
 import { useUniverse } from "./api/UniverseProvider.jsx";
 import {
@@ -1200,15 +1201,29 @@ export function BacktestingPage({ hidden = false, onSelectStock }) {
   const draftBlock = data?.backtest?.[universe] ?? null;
   const submittedRunKey = backtestRunKey(submittedConfig);
   const customResultBlock = customRun?.key === submittedRunKey ? customRun.block : null;
-  const snapshotResultBlock = submittedConfig
+  const summary = submittedConfig
     ? data?.backtest?.[submittedConfig.portfolio] ?? null
     : null;
+  const book = submittedConfig?.portfolio;
+  const digest = !customResultBlock && submittedConfig?.rebalanceFrequency === DEFAULT_REBALANCE_FREQUENCY
+    ? summary?.scheduleHashes?.semiannual : null;
+  const [detail, setDetail] = useState(null);
+  useEffect(() => {
+    if (hidden || !digest || detail?.digest === digest) return undefined;
+    let cancelled = false;
+    api.backtestSchedule(book, DEFAULT_REBALANCE_FREQUENCY, digest)
+      .then((block) => { if (!cancelled) setDetail({ digest, block }); })
+      .catch(() => { if (!cancelled) setDetail({ digest, error: true }); });
+    return () => { cancelled = true; };
+  }, [book, digest, hidden, detail?.digest]);
+  const waiting = digest && detail?.digest !== digest;
+  const snapshotResultBlock = digest ? (waiting ? null : detail.block) : summary;
   const resultBlock = customResultBlock
     ?? (submittedConfig?.rebalanceFrequency === DEFAULT_REBALANCE_FREQUENCY
       ? snapshotResultBlock
       : null);
   const cpi = data?.macro?.cpi ?? null;
-  const sourceState = getSectionState({
+  const sourceState = waiting ? "loading" : digest && detail?.error ? "error" : getSectionState({
     hasData: Boolean(draftBlock?.available),
     status,
     error,

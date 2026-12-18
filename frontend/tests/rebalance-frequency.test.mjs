@@ -55,7 +55,7 @@ test("Run Backtest sends the latest frequency to published schedules or local ca
   assert.doesNotMatch(page, /Backtest results use \$\{rebalanceLabel/);
   assert.match(provider, /const usesPublishedRange = Boolean/);
   assert.match(provider, /if \(usesPublishedRange && frequency === "semiannual"\)/);
-  assert.match(provider, /api\.backtestSchedule\(config\.portfolio, frequency\)/);
+  assert.match(provider, /api\.backtestSchedule\(config\.portfolio, frequency, digest\)/);
   assert.doesNotMatch(client, /VITE_BACKTEST_API_BASE_URL|onrender\.com/);
   assert.doesNotMatch(pagesWorkflow, /VITE_API_BASE_URL|VITE_BACKTEST_API_BASE_URL|onrender\.com/);
 });

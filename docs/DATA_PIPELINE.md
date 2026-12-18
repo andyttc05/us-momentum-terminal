@@ -53,11 +53,17 @@ included in a browser request or static publication.
 
 | File | Purpose |
 | --- | --- |
-| `publication.json` | Snapshot, rankings, portfolio, charts and backtest series |
+| `publication.json` | Full validated snapshot and recovery book |
+| `dashboard.json` | Build output for the browser, derived exclusively from the validated snapshot |
 | `manifest.json` | Versions, timestamps, coverage and file sizes |
 | `stocks/{TICKER}.json` | Full weekly price history, returns and rank history loaded on demand |
 | `backtests/{book}/{frequency}.json` | Validated schedule results or explicit unavailability |
 | `backtest-inputs.json` | Daily prices, corporate actions and dated share counts |
+
+The frontend omits duplicate portfolio state and large account arrays from its initial
+download. The Backtesting page fetches the complete schedule on demand and verifies
+its SHA-256 digest against the dashboard. The browser only requests an automatic
+workflow when its loaded publication is stale. Manual refresh remains available.
 
 Custom dates use the authenticated Worker to dispatch a Python calculation. The deployed
 site and broker share the same origin allowlist and use separate Turnstile actions.

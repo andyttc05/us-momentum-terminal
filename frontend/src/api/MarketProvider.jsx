@@ -14,6 +14,7 @@ import {
   clearRefreshAttempt,
 } from "./dataCache.js";
 import {
+  isMarketStale,
   publicationMatchesManifest,
   validManifest,
 } from "./publicationStatus.js";
@@ -53,7 +54,8 @@ function cachedPublicationState() {
 }
 
 export function MarketProvider({ children }) {
-  const initialCache = useRef(cachedPublicationState());
+  const initialCache = useRef(undefined);
+  if (initialCache.current === undefined) initialCache.current = cachedPublicationState();
   const [data, setData] = useState(initialCache.current?.data ?? null);
   const dataRef = useRef(initialCache.current?.data ?? null);
   const [status, setStatus] = useState(initialCache.current ? "ready" : "loading");
@@ -488,6 +490,7 @@ export function MarketProvider({ children }) {
     const timer = window.setTimeout(() => {
       runAutomaticRefresh({
         load: () => load({ isRefresh: Boolean(initialCache.current) }),
+        shouldRefresh: () => isMarketStale(dataRef.current?.meta),
         getChallenge: getRefreshChallenge,
         refresh: (options = {}) => refreshMarketData({ ...options, background: true }),
         isMounted: () => mounted.current,
@@ -532,19 +535,15 @@ export function MarketProvider({ children }) {
       && config.start === snapshotBlock.start
       && config.end === snapshotBlock.end,
     );
-    // 1. Exact published window on the default schedule: already in the JSON.
-    if (usesPublishedRange && frequency === "semiannual") return snapshotBlock;
-    // 2. Exact published window on another precomputed schedule.
-    if (usesPublishedRange) {
-      try {
-        const block = await api.backtestSchedule(config.portfolio, frequency);
-        if (block?.available) return block;
-      } catch {
-        // A missing precomputed schedule falls through to a real calculation
-        // instead of telling the reader the combination is impossible.
-      }
+    // A cached dashboard may belong to a previous deployment. Never combine
+    // it with a different schedule or dispatch another calculation on a read error.
+    if (usesPublishedRange && frequency === "semiannual") {
+      if (!snapshotBlock.scheduleHashes) return snapshotBlock;
     }
-    // 3. Custom range, or 4. missing precomputed schedule: run it for real.
+    if (usesPublishedRange) {
+      const digest = snapshotBlock.scheduleHashes?.[frequency];
+      return api.backtestSchedule(config.portfolio, frequency, digest);
+    }
     const job = backtestSequence.current + 1;
     backtestSequence.current = job;
     const active = () => mounted.current && backtestSequence.current === job && !options.signal?.aborted;

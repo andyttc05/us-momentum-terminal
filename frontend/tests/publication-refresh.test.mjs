@@ -281,3 +281,21 @@ test("a background refresh never paints the header red", async () => {
   assert.match(source, /timeoutMs: background \? BACKGROUND_POLL_TIMEOUT_MS : REFRESH_POLL_TIMEOUT_MS/);
   assert.match(source, /if \(background\) \{\s*clearRefreshAttempt\(\);/);
 });
+
+test("opening a fresh publication skips the challenge and dispatch", async () => {
+  const previous = globalThis.window;
+  globalThis.window = { sessionStorage: { getItem: () => null, setItem() {} } };
+  try {
+    const calls = [];
+    const result = await runAutomaticRefresh({
+      load: async () => calls.push("load"),
+      shouldRefresh: () => false,
+      getChallenge: async () => calls.push("challenge"),
+      refresh: async () => calls.push("dispatch"),
+    });
+    assert.equal(result.started, false);
+    assert.deepEqual(calls, ["load"]);
+  } finally {
+    globalThis.window = previous;
+  }
+});
