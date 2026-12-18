@@ -54,7 +54,7 @@ EXPANDED_UNIVERSE: tuple[UniverseMember, ...] = (
     member("AEIS", "Advanced Energy", "Technology", "NASDAQ"),
     member("AA", "Alcoa", "Materials", "NYSE"),
     member("ADC", "Agree Realty", "Real Estate", "NYSE"),
-    member("BKH", "Black Hills Corporation", "Utilities", "NYSE"),
+    member("HZN", "Bright Horizon Energy Corporation", "Utilities", "NYSE"),
     member("NYT", "New York Times Company", "Communication", "NYSE"),
     member("AN", "AutoNation", "Consumer Discretionary", "NYSE"),
     member("BJ", "BJ's Wholesale Club", "Consumer Staples", "NYSE"),

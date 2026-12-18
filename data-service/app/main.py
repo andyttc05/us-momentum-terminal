@@ -28,6 +28,7 @@ from app.clock import market_state  # noqa: E402
 from app.config import DOCS_DIR, SEED_PATH, settings  # noqa: E402
 from app.providers.registry import registry  # noqa: E402
 from app.snapshot import (  # noqa: E402
+    ARCHIVED_UNIVERSE,
     PUBLICATION_VERSION,
     UNIVERSE_VERSION,
     build_bars,
@@ -140,7 +141,8 @@ def _seed_payload() -> dict | None:
     meta = value.get("meta", {})
     return (
         value
-        if meta.get("universe_version") == UNIVERSE_VERSION and value.get("stocks")
+        if meta.get("universe_version") in {UNIVERSE_VERSION, ARCHIVED_UNIVERSE}
+        and meta.get("publication_version") == PUBLICATION_VERSION and value.get("stocks")
         else None
     )
 

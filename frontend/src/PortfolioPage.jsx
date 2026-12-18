@@ -614,12 +614,12 @@ export function PortfolioPage({ onSelectStock, hidden = false }) {
                               onSelectStock?.(holding.ticker);
                             }}
                           >
-                            {holding.ticker}
+                            {holding.assetType === "cash" ? "AES · Cash" : holding.ticker}
                           </a>
                         </td>
-                        <td className="portfolio-sector-cell" title={holding.sector}>{holding.sector}</td>
-                        <td className="portfolio-number-cell">{holding.score.toFixed(2)}</td>
-                        <td className="portfolio-number-cell">{holding.floatAdjustedMarketCap}</td>
+                        <td className="portfolio-sector-cell" title={holding.company}>{holding.assetType === "cash" ? "Cash" : holding.sector}</td>
+                        <td className="portfolio-number-cell">{holding.assetType === "cash" ? "—" : holding.score.toFixed(2)}</td>
+                        <td className="portfolio-number-cell">{holding.assetType === "cash" ? "—" : holding.floatAdjustedMarketCap}</td>
                         <td className="portfolio-number-cell is-emphasis">{displayPercent(holding.finalWeight)}</td>
                       </tr>
                     )) : (

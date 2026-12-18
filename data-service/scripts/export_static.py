@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "data-service"))
 
 from app.snapshot import (  # noqa: E402
+    ARCHIVED_UNIVERSE,
     PUBLICATION_VERSION,
     UNIVERSE_VERSION,
     build_publication,
@@ -85,6 +86,7 @@ def build_backtest_inputs() -> dict:
             "shares": [[date, int(count)] for date, count in _merged_history(symbol)],
             "sector": MEMBER_BY_TICKER[symbol].sector if symbol in MEMBER_BY_TICKER else None,
             "source": series.source,
+            "cashFrom": frame.attrs.get("cash_from"),
         }
     if not symbols:
         raise RuntimeError("historical backtest inputs are empty")
@@ -122,14 +124,17 @@ def validate_publication(
     max_as_of_age_days: int,
     min_stock_ratio: float,
     require_schedules: bool = True,
+    archived_at: datetime | None = None,
 ) -> list[str]:
     errors: list[str] = []
     if not isinstance(payload, dict):
         return ["publication is not a JSON object"]
-    if not publication_is_current(payload):
+    meta = payload.get("meta") or {}
+    legacy = (archived_at is not None and meta.get("universe_version") == ARCHIVED_UNIVERSE
+              and meta.get("publication_version") == PUBLICATION_VERSION)
+    if not publication_is_current(payload) and not legacy:
         errors.append("snapshot version does not match the current application")
 
-    meta = payload.get("meta") or {}
     stocks = payload.get("stocks") or []
     requested = (payload.get("universe") or {}).get("requested") or 0
     loaded = (payload.get("universe") or {}).get("loaded")
@@ -137,6 +142,8 @@ def validate_publication(
         errors.append("provider connection is not connected")
     if not stocks:
         errors.append("snapshot contains no eligible stocks")
+    if archived_at is None and meta.get("cache_state") == "cached":
+        errors.append("no live price data was obtained")
     if requested and len(stocks) < max(1, round(requested * min_stock_ratio)):
         errors.append(f"only {len(stocks)} of {requested} universe stocks are available")
     # Eligibility filters may legitimately exclude a stock (for example an
@@ -216,7 +223,7 @@ def validate_publication(
     as_of = _parse_time(meta.get("as_of"))
     if not as_of:
         errors.append("market as-of date is missing or invalid")
-    elif as_of < _now() - timedelta(days=max_as_of_age_days):
+    elif as_of < (archived_at or _now()) - timedelta(days=max_as_of_age_days):
         errors.append(
             f"market snapshot is older than {max_as_of_age_days} days "
             f"(as-of {as_of.date().isoformat()})"
@@ -229,6 +236,7 @@ def validate_static_directory(
     *,
     max_as_of_age_days: int,
     min_stock_ratio: float,
+    archived_schedules: dict | None = None,
 ) -> list[str]:
     publication_path = output / "publication.json"
     manifest_path = output / "manifest.json"
@@ -238,11 +246,19 @@ def validate_static_directory(
     except (OSError, json.JSONDecodeError) as exc:
         return [f"static data cannot be read: {type(exc).__name__}: {exc}"]
 
+    archived_at = None
+    if archived_schedules is not None:
+        # Only an unchanged archive can be checked at its original export time.
+        archived_at = _parse_time(manifest.get("exportedAt"))
+        if not archived_at or archived_at > _now():
+            return ["invalid archive timestamp"]
+        payload["backtestSchedules"] = archived_schedules
     errors = validate_publication(
         payload,
         max_as_of_age_days=max_as_of_age_days,
         min_stock_ratio=min_stock_ratio,
-        require_schedules=False,
+        require_schedules=archived_schedules is not None,
+        archived_at=archived_at,
     )
     if manifest.get("schemaVersion") != SCHEMA_VERSION:
         errors.append("static manifest schema is unsupported")
@@ -291,8 +307,8 @@ def validate_static_directory(
                         errors.append(f"browser backtest input {ticker} has misaligned {field} data")
                 if not item.get("sector") and ticker not in ("SPY", "SPMO"):
                     errors.append(f"browser backtest input {ticker} has no sector classification")
-            if not inputs.get("asOf"):
-                errors.append("browser backtest input coverage timestamp is missing")
+            if not inputs.get("asOf") or inputs["asOf"] != manifest.get("asOf"):
+                errors.append("browser backtest input date differs from the publication")
         except (OSError, json.JSONDecodeError):
             errors.append("browser backtest inputs are missing or invalid")
     return errors
@@ -336,6 +352,9 @@ def build_static(
         max_as_of_age_days=max_as_of_age_days,
         min_stock_ratio=min_stock_ratio,
     )
+    prior_date = (previous_publication or {}).get("meta", {}).get("as_of")
+    if prior_date and payload.get("meta", {}).get("as_of", "") < prior_date:
+        errors.append("market date regressed from the previous publication")
     if errors:
         _print_refresh_diagnostics(payload, errors)
         raise RuntimeError("; ".join(errors))
@@ -478,6 +497,7 @@ def main() -> int:
     parser.add_argument("--min-detail-ratio", type=float, default=0.98)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--previous-publication", type=Path, help="Previously deployed publication used to recover active portfolio state.")
+    parser.add_argument("--require-update", action="store_true")
     parser.add_argument("--validate-only", action="store_true")
     parser.add_argument(
         "--write-seed",
@@ -519,6 +539,14 @@ def main() -> int:
             previous_publication = previous_publication["value"]
         if previous_publication is None:
             raise RuntimeError("previous validated publication is unavailable; refusing to form a replacement portfolio")
+        if args.require_update:
+            prior = previous_publication["meta"]
+            prior_export = _parse_time(prior["staticSnapshot"]["exportedAt"])
+            if not prior_export or prior_export > _now() or validate_publication(
+                previous_publication, max_as_of_age_days=args.max_as_of_age_days,
+                min_stock_ratio=args.min_stock_ratio, require_schedules=False, archived_at=prior_export,
+            ):
+                raise ValueError("previous production book failed validation")
         result = build_static(
             output,
             max_as_of_age_days=args.max_as_of_age_days,
@@ -535,6 +563,9 @@ def main() -> int:
         return 0
     except Exception as exc:  # noqa: BLE001 - preserve the last valid snapshot
         print(f"Static data update failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        if args.require_update:
+            _set_github_output("data_status", "failed")
+            return 1
         existing_errors = validate_static_directory(
             output,
             max_as_of_age_days=args.max_as_of_age_days,

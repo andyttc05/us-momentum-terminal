@@ -27,14 +27,13 @@ jobs:
     timeout-minutes: 30
     env:
       BACKTEST_REQUEST_ID: ${{ github.event.inputs.request_id }}
-      BACKTEST_API_URL: ${{ vars.BACKTEST_API_URL || 'https://umt-refresh-broker.andyttc2463.workers.dev' }}
-      BACKTEST_CALLBACK_TOKEN: ${{ secrets.BACKTEST_CALLBACK_TOKEN }}
+      BACKTEST_API_URL: ${{ vars.BACKTEST_API_URL || vars.VITE_REFRESH_BROKER_URL }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
           cache: pip
@@ -47,7 +46,7 @@ jobs:
       # - pinned versions are never swapped for something else.
       - name: Restore installed Python packages
         id: python-packages
-        uses: actions/cache@v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.umt-packages
           key: pydeps-${{ runner.os }}-py311-${{ hashFiles('data-service/requirements.txt') }}
@@ -63,7 +62,7 @@ jobs:
       # scheduled run, so re-saving 189 MB here would just churn the 10 GB
       # repository budget and evict the entries other runs depend on.
       - name: Restore market-data cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: data-service/cache
           key: market-data-${{ runner.os }}-${{ github.run_id }}
@@ -78,12 +77,16 @@ jobs:
             "$(du -sh data-service/cache | cut -f1)"
 
       - name: Run the requested backtest
+        env:
+          BACKTEST_CALLBACK_TOKEN: ${{ secrets.BACKTEST_CALLBACK_TOKEN }}
         run: python data-service/scripts/custom_backtest.py
 
       # Anything that fails before the runner could report (dependency install,
       # cache restore, a cancelled run) still has to release the job, otherwise
       # the page polls until the 45-minute broker timeout.
       - name: Report an unreported failure
+        env:
+          BACKTEST_CALLBACK_TOKEN: ${{ secrets.BACKTEST_CALLBACK_TOKEN }}
         if: failure() || cancelled()
         run: |
           python data-service/scripts/custom_backtest.py \

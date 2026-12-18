@@ -429,75 +429,19 @@ class YahooProvider(_BatchMixin, ProviderAdapter):
 
     # ------------------------------------------------------------------- quote
     def fetch_quote(self, symbol: str) -> QuoteSnapshot:
-        cached = cache.read("yahoo_quotes", symbol, settings.ttl_meta)
-        # Quote caches created before the audit do not contain the fields needed
-        # for exchange, security-type, and float-cap checks. Refetch those rows
-        # instead of silently treating absent metadata as verified.
-        if cached and "quote_type" in cached:
-            return QuoteSnapshot(**cached)
-
-        yf = _import_yfinance()
-        fast = None
-        last_error = None
-        attempts = max(0, settings.yahoo_retry_attempts)
-        for attempt in range(attempts + 1):
-            _LIMITER.acquire()
-            try:
-                with _DETAIL_QUOTE_LOCK:
-                    candidate = yf.Ticker(symbol).fast_info
-                if (
-                    candidate
-                    and str(candidate.get("quoteType") or "") not in {"", "NONE"}
-                    and candidate.get("exchange")
-                ):
-                    fast = candidate
-                    break
-                last_error = ProviderNoData(f"incomplete quote metadata for {symbol}")
-            except Exception as exc:  # noqa: BLE001
-                last_error = exc
-            if attempt < attempts:
-                delay = settings.yahoo_retry_base_seconds * (2 ** attempt)
-                time.sleep(delay + random.uniform(0, delay * 0.2))
-
-        if fast is None:
-            stale = cache.read_stale("yahoo_quotes", symbol)
-            if stale and "quote_type" in stale:
-                return QuoteSnapshot(**{
-                    **stale,
-                    "cached": True,
-                    "cache_age_seconds": cache.age_seconds("yahoo_quotes", symbol),
-                })
-            message = str(last_error or f"no quote metadata for {symbol}")
-            if "429" in message or "Too Many Requests" in message:
-                raise ProviderRateLimited(message) from last_error
-            if isinstance(last_error, ProviderNoData):
-                raise last_error
-            raise ProviderUnavailable(message) from last_error
-
-        quote_type = str(fast.get("quoteType") or "")
-
-        snapshot = QuoteSnapshot(
-            symbol=symbol,
-            name=None,
-            sector=None,
-            exchange=fast.get("exchange"),
-            market_cap=_num(fast.get("marketCap")),
-            currency=fast.get("currency"),
-            source=self.id,
-            fetched_at=_now(),
-            quote_type=quote_type,
-            shares_outstanding=_num(fast.get("shares")),
-            float_shares=None,
-            average_daily_volume_3m=_num(fast.get("threeMonthAverageVolume")),
-            regular_market_price=_num(fast.get("lastPrice")),
-            detail_level="fast",
-        )
-        cache.write("yahoo_quotes", symbol, snapshot.__dict__)
-        return snapshot
+        return self._quote(symbol, require_float=False)
 
     def fetch_detailed_quote(self, symbol: str) -> QuoteSnapshot:
+        return self._quote(symbol, require_float=True)
+
+    def _quote(self, symbol: str, *, require_float: bool) -> QuoteSnapshot:
+        def usable(row):
+            return bool(row and row.get("quote_type") not in {"", "NONE", None}
+                        and row.get("exchange")
+                        and (not require_float or (row.get("float_shares") or 0) > 0))
+
         cached = cache.read("yahoo_quotes", symbol, settings.ttl_meta)
-        if cached and cached.get("float_shares") and cached.get("quote_type"):
+        if usable(cached):
             return QuoteSnapshot(**cached)
 
         yf = _import_yfinance()
@@ -517,8 +461,8 @@ class YahooProvider(_BatchMixin, ProviderAdapter):
                 if (
                     candidate
                     and candidate.get("quoteType") not in {"", "NONE", None}
-                    and float_shares is not None
-                    and float_shares > 0
+                    and (candidate.get("fullExchangeName") or candidate.get("exchange"))
+                    and (not require_float or (float_shares or 0) > 0)
                 ):
                     info = candidate
                     break
@@ -533,8 +477,8 @@ class YahooProvider(_BatchMixin, ProviderAdapter):
             stale = cache.read_stale("yahoo_quotes", symbol)
             stale_age = cache.age_seconds("yahoo_quotes", symbol)
             if (
-                stale
-                and stale.get("float_shares")
+                usable(stale)
+                and stale_age is not None
                 and stale_age <= settings.fundamental_fallback_max_age
             ):
                 return QuoteSnapshot(**{

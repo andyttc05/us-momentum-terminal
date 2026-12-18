@@ -252,6 +252,9 @@ def _cash_dividend_benchmark(series, start=None) -> pd.Series:
 
 def historical_universe_eligible(series, position: int) -> bool:
     """Apply price, history, and liquidity checks using only past observations."""
+    cash_from = series.frame.attrs.get("cash_from")
+    if cash_from and series.frame.index[position] >= pd.Timestamp(cash_from):
+        return False
     if position + 1 < MIN_UNIVERSE_OBSERVATIONS:
         return False
     window = series.frame.iloc[max(0, position - LIQUIDITY_SESSIONS + 1): position + 1]

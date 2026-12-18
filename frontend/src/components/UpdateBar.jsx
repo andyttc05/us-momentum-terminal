@@ -1,3 +1,4 @@
+import { isMarketStale } from "../api/publicationStatus.js";
 import { useState } from "react";
 import { ArrowClockwise } from "@phosphor-icons/react";
 import { AppButton } from "./AppButton.jsx";
@@ -50,9 +51,10 @@ function formatDateLabel(iso) {
  */
 export function UpdateBar({ ariaLabel = "Check for updates", onRefresh, busy = false, className = "" }) {
   const [statusOpen, setStatusOpen] = useState(false);
-  const { data, meta, status, error, refreshing, refresh, staticMode, dataOrigin, refreshAttempt } = useMarket();
+  const { data, meta, status, error, refreshing, refresh, staticMode, dataOrigin, refreshAttempt, checkingForUpdates } = useMarket();
 
   const hasData = hasMarketData(data);
+  const stale = hasData && isMarketStale(meta);
   const fetching = refreshing || busy;
   const cacheState = meta?.cache_state;
   const publishedOnly = staticMode;
@@ -91,6 +93,7 @@ export function UpdateBar({ ariaLabel = "Check for updates", onRefresh, busy = f
       : "Local development service";
   const tooltip = meta ? [
     origin,
+    stale ? "Stale snapshot" : null,
     meta.data_provider,
     timeliness,
     hasData && (error || status === "error") ? "Showing latest valid data; update failed" : null,
@@ -110,7 +113,7 @@ export function UpdateBar({ ariaLabel = "Check for updates", onRefresh, busy = f
           onClick={() => setStatusOpen(true)}
         >
           <span className="update-bar__dot" aria-hidden="true" />
-          <span className="update-bar__label">{FETCH_LABEL[fetchState]}</span>
+          <span className="update-bar__label">{stale ? "Stale data" : FETCH_LABEL[fetchState]}</span>
           {datePending ? (
             <span className="skeleton update-bar__date-pending" aria-hidden="true" />
           ) : (

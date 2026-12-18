@@ -129,3 +129,14 @@ test("the provider does not claim a snapshot was cached when it was not", () => 
   const provider = read("../src/api/MarketProvider.jsx");
   assert.match(provider, /setBrowserCachedAt\(writeCachedPublication\(payload\) \? savedAt : null\)/);
 });
+
+test("a recent build cannot disguise stale market dates", async () => {
+  const { isMarketStale } = await import("../src/api/publicationStatus.js");
+  const now = Date.parse("2026-12-18T10:00:00Z");
+  const fresh = { generated_at: "2026-12-18T09:30:00Z", as_of: "2026-12-17" };
+  assert.equal(isMarketStale(fresh, now), false);
+  assert.equal(isMarketStale({ ...fresh, as_of: "2026-11-27" }, now), true);
+  assert.equal(isMarketStale({ ...fresh, as_of: "" }, now), true);
+  assert.equal(isMarketStale({ ...fresh, generated_at: "2026-12-12T10:00:00Z" }, now), true);
+  assert.match(updateBar, /checkingForUpdates \} = useMarket\(\)/);
+});

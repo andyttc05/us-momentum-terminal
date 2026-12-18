@@ -30,7 +30,11 @@ def read(namespace: str, key: str, ttl: float) -> Any | None:
         payload = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError):
         return None
-    stored_at = payload.get("stored_at", 0)
+    if not isinstance(payload, dict) or not isinstance(payload.get("stored_at"), (float, int)):
+        return None
+    stored_at = payload["stored_at"]
+    if stored_at > time.time() + 60:
+        return None
     if ttl >= 0 and time.time() - stored_at > ttl:
         return None
     return payload.get("value")
@@ -83,5 +87,10 @@ def write_bars(namespace: str, key: str, value: dict, min_retention: float = 0.9
     old_count = len((previous or {}).get("bars") or [])
     if old_count and new_count < old_count * min_retention:
         return False
+    if old_count and new_count:
+        old_end = previous["bars"][-1].get("date")
+        new_end = value["bars"][-1].get("date")
+        if old_end and (not new_end or new_end < old_end):
+            return False
     write(namespace, key, value)
     return True

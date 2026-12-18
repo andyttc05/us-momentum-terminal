@@ -54,12 +54,11 @@ async function readWorkbook(sheets) {
 }
 
 test("the workbook API resolves from the ESM build that browsers actually bundle", async () => {
-  // Bundlers honour `module` (xlsx.mjs), which has no default export. Node
-  // resolves `main` (xlsx.js) and adds a CJS interop default, so only a test
-  // that reads the ESM entry guards the browser path.
+  // Exercise the real browser entry and a named-only namespace separately.
   const esmNamespace = await import("xlsx/xlsx.mjs");
-  assert.equal("default" in esmNamespace, false);
-  assert.equal(esmNamespace.default, undefined);
+  const namedOnly = { utils: esmNamespace.utils, write: esmNamespace.write };
+  assert.equal(resolveSpreadsheetApi(namedOnly), namedOnly);
+  assert.equal(typeof resolveSpreadsheetApi(esmNamespace).write, "function");
   assert.equal(typeof resolveSpreadsheetApi(esmNamespace).utils.book_new, "function");
 
   // Any resolver that still hands back the CommonJS wrapper keeps working.

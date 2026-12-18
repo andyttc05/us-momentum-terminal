@@ -3,7 +3,7 @@ import { ArrowClockwise, Database, X } from "@phosphor-icons/react";
 import { useMarket } from "../api/MarketProvider.jsx";
 import { AppButton } from "./AppButton.jsx";
 import { getRefreshChallenge } from "../api/refreshChallenge.js";
-import { isPublicationStale } from "../api/publicationStatus.js";
+import { isMarketStale } from "../api/publicationStatus.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -70,7 +70,7 @@ export function DataStatusDialog({ open, onClose }) {
           ? "Updating market data"
         : "Current published data";
   const staticSnapshot = meta?.staticSnapshot;
-  const stale = isPublicationStale(meta?.generated_at);
+  const stale = isMarketStale(meta);
   const marketRefreshActive = ["updating", "queued"].includes(refreshAttempt?.state);
 
   // One action, not two. The broker refresh already revalidates the published

@@ -101,3 +101,10 @@ export function isPublicationStale(generatedAt, now = Date.now(), staleAfterMs =
   const age = publicationAge(generatedAt, now);
   return age !== null && age > staleAfterMs;
 }
+
+export function isMarketStale(meta, now = Date.now()) {
+  if (!meta) return false;
+  return !validDate(meta.as_of) || !validTimestamp(meta.generated_at)
+    || isPublicationStale(meta.generated_at, now)
+    || isPublicationStale(meta.as_of, now, 10 * 86400000);
+}

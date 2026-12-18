@@ -94,6 +94,9 @@ def _parse(points: Iterable) -> list[tuple[str, int]]:
 
 def load_share_history(symbol: str) -> list[tuple[str, int]]:
     """Cached share-count observations for ``symbol``, oldest first."""
+    if symbol == "AES":
+        from .settlement import archive
+        return _parse(archive()["shares"])
     cached = cache.read_stale(SHARE_NAMESPACE, symbol)
     if not cached:
         return []
@@ -147,7 +150,7 @@ def _is_fresh(points: list[tuple[str, int]], end: str) -> bool:
 def _ensure_one(symbol: str, end: str) -> tuple[bool, bool]:
     """Resolve one symbol. Returns ``(resolved, fetched)``."""
     history = load_share_history(symbol)
-    if _is_fresh(history, end):
+    if symbol == "AES" or _is_fresh(history, end):
         return True, False
     if history and _recently_checked(symbol):
         # Re-downloading a series the provider just returned cannot make it

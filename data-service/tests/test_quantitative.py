@@ -1925,10 +1925,11 @@ class UniverseTests(unittest.TestCase):
         self.assertFalse(core & added)
         self.assertTrue(all(member.instrument_type == "Common stock" for member in UNIVERSE if member.source != "core"))
 
-    def test_published_seed_matches_current_universe_contract(self):
+    def test_archived_seed_keeps_original_universe_and_compatible_schema(self):
         seed_path = Path(__file__).resolve().parents[1] / "seed" / "publication.json"
         payload = json.loads(seed_path.read_text())["value"]
-        self.assertEqual(payload["meta"]["universe_version"], UNIVERSE_VERSION)
+        self.assertEqual(payload["meta"]["universe_version"], "2026-11-29-live199-v3")
+        self.assertEqual(payload["universe"]["requested"], 199)
         self.assertEqual(payload["meta"].get("publication_version"), PUBLICATION_VERSION)
         self.assertEqual(len(payload["stocks"]), 198)
         self.assertEqual(len({row["ticker"] for row in payload["stocks"]}), 198)

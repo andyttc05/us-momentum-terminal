@@ -140,8 +140,8 @@ UNIVERSE: tuple[UniverseMember, ...] = CORE_UNIVERSE + LIVE_UNIVERSE_ADDITIONS
 TICKERS: tuple[str, ...] = tuple(member.ticker for member in UNIVERSE)
 MEMBER_BY_TICKER: dict[str, UniverseMember] = {member.ticker: member for member in UNIVERSE}
 HISTORICAL_BACKTEST_TICKERS: tuple[str, ...] = tuple(member.ticker for member in CORE_UNIVERSE)
-# The fixed research audit could not reconcile the issuer behind PARA.
-LIVE_PRICE_TICKERS = tuple(symbol for symbol in TICKERS if symbol != "PARA")
+# Keep historical membership. PARA is unresolved and AES was taken private.
+LIVE_PRICE_TICKERS = tuple(symbol for symbol in TICKERS if symbol not in {"PARA", "AES"})
 RESEARCH_TICKERS = tuple(symbol for symbol in HISTORICAL_BACKTEST_TICKERS if symbol not in {"TSM", "PARA"})
 CANDIDATE_TICKERS: tuple[str, ...] = tuple(
     member.ticker for member in CORE_UNIVERSE + EXPANDED_UNIVERSE

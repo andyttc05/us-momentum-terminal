@@ -67,10 +67,7 @@ function applyFreezePane(xml) {
 /**
  * Pick the SheetJS API object out of a module namespace.
  *
- * xlsx@0.18.5 ships `xlsx.mjs` as the `module` entry, and that build exposes
- * only named exports — there is no `default`. Bundlers honour the `module`
- * field, so `import("xlsx").default` is undefined in the browser, while Node
- * resolves `main` and does expose a CommonJS interop default. Accept both.
+ * Support both named ESM exports and a CommonJS interop default.
  */
 export function resolveSpreadsheetApi(module) {
   const api = module?.utils ? module : module?.default;

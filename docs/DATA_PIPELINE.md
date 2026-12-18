@@ -56,34 +56,42 @@ included in a browser request or static publication.
 | `publication.json` | Snapshot, rankings, portfolio, charts and backtest series |
 | `manifest.json` | Versions, timestamps, coverage and file sizes |
 | `stocks/{TICKER}.json` | Full weekly price history, returns and rank history loaded on demand |
+| `backtests/{book}/{frequency}.json` | Validated schedule results or explicit unavailability |
+| `backtest-inputs.json` | Daily prices, corporate actions and dated share counts |
 
-All files are written without indentation to reduce transfer size. The current initial publication
-is about 3.8 MB and all stock details together are about 4.6 MB, because each detail file carries
-every weekly observation the provider returned (up to ten years, 24–31 KB per ticker) so the chart
-can offer 1M through ALL without a second request. A Stock Analysis page loads only its own detail
-file. The four monthly/quarterly/semiannual/annual schedules for each portfolio are stored as separate
-files under `backtests/` and load only when Run Backtest needs them. The exporter is being extended with `backtest-inputs.json` for daily adjusted and split-adjusted prices,
-volumes, distributions, corporate actions, sectors and historical share disclosures. The static UI
-currently keeps custom-date runs disabled until the JavaScript calculation port passes Python parity;
-it does not fall back to a server request. The eight published schedule results remain available.
+Custom dates use the authenticated Worker to dispatch a Python calculation. The deployed
+site and broker share the same origin allowlist and use separate Turnstile actions.
 
 ## Update schedule
 
-`.github/workflows/deploy-pages.yml` runs:
+A push to `main` rebuilds the frontend with a complete copy of the live Pages bundle.
+Recovery checks both manifests, per-stock timestamps, all eight schedule files, input
+coverage and the original ten-day age limit at export. It preserves the market and
+collection dates. An inconsistent recovery stops deployment. CI checks the committed
+historical fixture separately. Neither path labels an archive as a new refresh.
 
-- on every push to `main`, refreshing and validating data before deployment;
-- weekdays at `22:23 UTC`, after the regular US market close;
-- on manual dispatch.
+Weekday refreshes run at minute 07 of hours 14 through 21 UTC and at 22:23 UTC.
+A manual dispatch uses the same path. The provider cache is reusable, while the
+previous book always comes from Pages. A missing book, regressing market date or
+failed validation stops the run before Pages upload. A successful export is published
+to Pages without a data commit. Runs share one deployment queue.
 
-Scheduled and manual builds restore the Python provider cache, refresh the publication, validate it,
-build the static frontend and deploy the Pages artifact. A new publication is not committed by the
-scheduled job; the deployed artifact receives the latest data.
+Yahoo requests use bounded batches, per-symbol recovery, timeouts and exponential
+backoff. Basic and detailed quotes share a single cached info response. All 198 live
+price series must load. Eligibility checks still apply to each stock.
 
-Yahoo bars are requested in bounded, serialized batches with exponential backoff. A ticker omitted
-from an otherwise successful batch is retried individually through the provider chain; the
-publication records every failure and the exporter rejects an export unless all 200 requested price
-series were loaded. Eligibility filters may still leave fewer than 200 eligible stocks, but a provider
-omission is never accepted.
+## Corporate actions
+
+- Black Hills continued as [Bright Horizon Energy](https://ir.blackhillscorp.com/node/31961/ixbrl-viewer)
+  on November 16, 2026. BKH holdings continue under HZN with unchanged formation weights.
+- [AES common shares converted to $15 cash](https://www.sec.gov/Archives/edgar/data/1230564/000114036126046928/form4.xml)
+  on December 2, 2026. The AES slice of the December 8 production inputs is archived
+  in `data-service/seed/aes.json` through the final December 1 close. Live downloads
+  exclude AES. The original slot holds merger proceeds until rebalance. From `cashFrom`
+  onwards the simulation values non-tradable proceeds on observed SPY sessions at
+  zero interest. These values never enter the Yahoo cache or a new selection.
+- Other missing histories still face the five-session tail check. Verify issuer
+  filings before making any more exceptions for corporate events.
 
 ## Validation and rollback
 

@@ -117,7 +117,7 @@ behaved. Results are compared with the S&P 500 through SPY and the S&P 500 Momen
 
 Historical performance is **backtested performance**, not live portfolio performance and not a
 promise of future results. The models include transaction costs but do not include taxes, market
-impact, or delisting returns.
+impact, or general delisting returns. Documented cash settlements appear in the data pipeline notes.
 
 ## Data and methodology
 

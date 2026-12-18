@@ -28,7 +28,7 @@ from .backtest import (
 )
 from .clock import CALENDAR, market_state
 from .config import SEED_PATH, settings
-from . import size_history
+from . import size_history, settlement
 from .macro import load_cpi
 from .models import (
     NormalizedBar,
@@ -75,7 +75,8 @@ _BUILD_LOCK = threading.Lock()
 PERFORMANCE_PERIODS = ("1Y", "3Y", "5Y", "All")
 SERIES_COLORS = {"strategy": "#FFC83D", "spy": "#69A5F5", "spmo": "#AA8BF2"}
 SUPPORTED_EXCHANGES = {"NYSE", "NASDAQ", "NYSE American"}
-UNIVERSE_VERSION = "2026-11-29-live199-v3"
+UNIVERSE_VERSION = "2026-12-18-live198-v4"
+ARCHIVED_UNIVERSE = "2026-11-29-live199-v3"
 PUBLICATION_VERSION = "2026-11-29-research-accounting-v15"
 # The two published universes. Every page reads one of these datasets; there is
 # no third "20%" variant and no page-local selection.
@@ -397,6 +398,18 @@ def _portfolio_lifecycle(
                                 "lastRebalanceDate": None, "publicationTimestamp": generated_at}}
 
         next_event = _next_exchange_rebalance(as_of)
+        if as_of >= "2026-11-16":
+            # Black Hills shares continued as HZN one for one. Keep formation weights.
+            active["holdings"] = [
+                {**h, "ticker": "HZN", "company": MEMBER_BY_TICKER["HZN"].name, "formerTicker": "BKH"}
+                if h["ticker"] == "BKH" else h for h in active.get("holdings", [])
+            ]
+        if as_of >= settlement.EFFECTIVE:
+            active["holdings"] = [
+                {**h, "company": settlement.LABEL, "assetType": "cash",
+                 "settlementDate": settlement.EFFECTIVE, "cashPerShare": settlement.CASH}
+                if h["ticker"] == "AES" else h for h in active.get("holdings", [])
+            ]
         active["metadata"] = {
             **old_meta,
             "nextScheduledSignalDate": next_event["signalDate"] if next_event else None,
@@ -662,6 +675,8 @@ def load_cached_backtest_series(
     series_map: dict[str, SymbolSeries] = {}
     missing = []
     for symbol in requested:
+        if symbol == "AES":
+            continue
         cached = None
         for namespace, source, source_label in namespaces:
             payload = cache.read_stale(namespace, f"{symbol}:{years}y")
@@ -731,6 +746,9 @@ def load_cached_backtest_series(
                         f"{sessions_behind} business session(s) behind the freshest cached series"
                     )
                 series_map[symbol] = converted
+    if "AES" in requested:
+        sessions = series_map["SPY"].frame.index if "SPY" in series_map else ()
+        series_map["AES"] = settlement.aes_history(sessions)
     return series_map
 
 
@@ -1560,6 +1578,10 @@ def _carry_active_portfolio_rows(
                 "universeEligible": False,
                 "activePortfolioStatus": "currently_held",
             }
+            if holding.get("assetType") == "cash":
+                row.update(company=settlement.LABEL, price=settlement.CASH,
+                           exchange="Cash", date=settlement.EFFECTIVE, change=0, changeAbsolute=0,
+                           activePortfolioStatus="settled", assetType="cash", source="SEC merger terms")
             carried.append(row)
             carried_tickers.add(ticker)
             indexed[ticker] = row
@@ -1690,7 +1712,8 @@ def build_publication(force: bool = False, progress=None, previous_publication: 
         benchmark_map = {symbol: series_map[symbol] for symbol in BENCHMARKS if symbol in series_map}
         backtest_map = {**{symbol: series_map[symbol] for symbol in RESEARCH_TICKERS if symbol in series_map}, **benchmark_map}
 
-        backtest_universe = set(RESEARCH_TICKERS) & set(universe_map)
+        backtest_map["AES"] = settlement.aes_history(benchmark_map["SPY"].frame.index)
+        backtest_universe = (set(RESEARCH_TICKERS) & set(universe_map)) | {"AES"}
         backtest_sectors = {
             symbol: MEMBER_BY_TICKER[symbol].sector
             for symbol in backtest_universe
@@ -2023,6 +2046,10 @@ def build_publication(force: bool = False, progress=None, previous_publication: 
         payload["portfolio"] = portfolios["top100"]
         payload["portfolioStates"] = lifecycle
         stocks = _carry_active_portfolio_rows(stocks, portfolios, previous_publication)
+        if any(row.get("assetType") == "cash" for row in stocks):
+            payload["meta"]["warnings"].append(
+                "AES converted to $15 cash per share on Dec 2, 2026. Its original allocation is retained until rebalance."
+            )
         payload["stocks"] = stocks
 
         # One dataset per universe, then the legacy top-level sections mirror the
@@ -2065,7 +2092,7 @@ def build_stock_detail(ticker: str) -> dict | None:
             seeded = json.loads(SEED_PATH.read_text())
             candidate = seeded.get("value", seeded)
             if (
-                candidate.get("meta", {}).get("universe_version") == UNIVERSE_VERSION
+                candidate.get("meta", {}).get("universe_version") in {UNIVERSE_VERSION, ARCHIVED_UNIVERSE}
                 and candidate.get("stocks")
             ):
                 publication = candidate
@@ -2095,13 +2122,14 @@ def build_stock_detail(ticker: str) -> dict | None:
     ):
         return cached
 
-    results, _ = load_series([ticker])
-    result = results.get(ticker)
-    if result is None:
-        return None
-    series = to_symbol_series(result)
-    if series is None:
-        return None
+    if ticker == "AES":
+        series = settlement.aes_history()
+    else:
+        results, _ = load_series([ticker])
+        result = results.get(ticker)
+        series = to_symbol_series(result) if result else None
+        if series is None:
+            return None
 
     history = monthly_history(series, months=12)
     rank_history = (cache.read("derived", "rank_history", ttl=-1) or {}).get(ticker, [])

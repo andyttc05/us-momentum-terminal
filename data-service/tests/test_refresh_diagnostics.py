@@ -178,7 +178,7 @@ class DiagnosticsTests(unittest.TestCase):
         quotes = {}
         snapshot_module._merge_verified_quote_metadata(
             quotes,
-            snapshot_module._verified_quote_fallbacks([previous]),
+            snapshot_module._verified_quote_fallbacks([previous], now=pd.Timestamp("2026-11-19", tz="UTC")),
         )
         eligible, excluded, _ = snapshot_module._assess_universe(
             {"AAPL": snapshot_module.to_symbol_series(result)},

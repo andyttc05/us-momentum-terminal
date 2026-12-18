@@ -77,10 +77,11 @@ test("GitHub Pages deploys a static scheduled snapshot without secrets", () => {
   assert.match(workflow, /export_static\.py --force/);
   assert.doesNotMatch(workflow, /FMP_API_KEY|TWELVEDATA_API_KEY/);
   assert.match(workflow, /data_status: \$\{\{ steps\.refresh_data\.outputs\.data_status \}\}/);
-  // A preserved snapshot is still the data that is already live, so only a
-  // genuinely failed build may skip the deploy — otherwise a UI change waits
-  // for a data refresh that may never report "updated".
-  assert.match(workflow, /if: needs\.build\.outputs\.data_status != 'failed'/);
+  assert.match(workflow, /if: github.event_name == 'push'\s+run: python data-service\/scripts\/published_data\.py --restore/);
+  assert.match(workflow, /if: github.event_name != 'push'\s+id: refresh_data/);
+  assert.match(workflow, /--require-update/);
+  assert.match(workflow, /needs.build.result == 'success'.*data_status == 'updated'/);
+  assert.doesNotMatch(workflow, /cp .*publication.json/);
 });
 
 test("production refreshes the latest published snapshot without a live-service dependency", () => {
