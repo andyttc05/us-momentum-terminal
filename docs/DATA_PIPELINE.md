@@ -82,9 +82,18 @@ previous book always comes from Pages. A missing book, regressing market date or
 failed validation stops the run before Pages upload. A successful export is published
 to Pages without a data commit. Runs share one deployment queue.
 
+A delayed schedule skips publication if the current NYSE session already has a
+validated, complete snapshot collected at least 30 minutes after its closing bell.
+This check uses the exchange calendar, including early closes. It requires fresh
+prices for all retained equities and a collection age below 72 hours. A manual
+dispatch always requests a refresh. A skipped schedule preserves every timestamp.
+
 Yahoo requests use bounded batches, per-symbol recovery, timeouts and exponential
 backoff. Basic and detailed quotes share a single cached info response. All 198 live
-price series must load. Eligibility checks still apply to each stock.
+price series must load. Eligibility checks still apply to each stock. If the
+cache rejects a truncated or older series, both Yahoo download paths use the
+previous complete bars with their actual timestamp and cached flag. An entirely
+cached result cannot be published as a fresh update.
 
 ## Corporate actions
 
@@ -96,6 +105,9 @@ price series must load. Eligibility checks still apply to each stock.
   exclude AES. The original slot holds merger proceeds until rebalance. From `cashFrom`
   onwards the simulation values non-tradable proceeds on observed SPY sessions at
   zero interest. These values never enter the Yahoo cache or a new selection.
+- [Cullen/Frost transferred its listing to TXSE](https://www.sec.gov/Archives/edgar/data/39263/000003926326000057/cfr-20261029.htm).
+  CFR stays outside the eligible exchange set. Its existing holding uses current
+  validated prices while the original signal date and target weight remain fixed.
 - Other missing histories still face the five-session tail check. Verify issuer
   filings before making any more exceptions for corporate events.
 

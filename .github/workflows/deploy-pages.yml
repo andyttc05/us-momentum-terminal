@@ -96,6 +96,7 @@ jobs:
         run: python data-service/scripts/export_static.py --force --require-update --previous-publication /tmp/previous-publication.json
 
       - name: Build static site
+        if: steps.refresh_data.outputs.data_status != 'preserved'
         run: npm run build
         env:
           VITE_BASE_PATH: /us-momentum-terminal/
@@ -104,15 +105,19 @@ jobs:
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
 
       - name: Run frontend tests
+        if: steps.refresh_data.outputs.data_status != 'preserved'
         run: npm --prefix frontend run test:unit
 
       - name: Add SPA fallback (404.html)
+        if: steps.refresh_data.outputs.data_status != 'preserved'
         run: cp frontend/dist/client/index.html frontend/dist/client/404.html
 
       - name: Configure Pages
+        if: steps.refresh_data.outputs.data_status != 'preserved'
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
 
       - name: Upload Pages artifact
+        if: steps.refresh_data.outputs.data_status != 'preserved'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: frontend/dist/client

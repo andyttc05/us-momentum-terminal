@@ -9,7 +9,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.snapshot import _carry_active_portfolio_rows, build_universe_datasets  # noqa: E402
+import pandas as pd
+
+from app.snapshot import SymbolSeries, _carry_active_portfolio_rows, build_universe_datasets  # noqa: E402
 
 
 def ranked_stocks(count: int = 100) -> list[dict]:
@@ -114,6 +116,23 @@ class UniverseDatasetTests(unittest.TestCase):
         self.assertEqual(datasets["top20"]["overview"]["snapshot"]["portfolioStocks"], "20")
         self.assertEqual(datasets["top20"]["overview"]["snapshot"]["eligibleStocks"], "100")
         self.assertEqual(datasets["top20"]["overview"]["snapshot"]["scannedStocks"], "102")
+
+    def test_retained_holding_uses_current_bars_without_reentering_the_screen(self):
+        series = SymbolSeries("CFR", pd.DataFrame(
+            {"close": [100, 105], "adj": [100, 105], "volume": [20, 40]},
+            index=pd.to_datetime(["2026-12-17", "2026-12-18"]),
+        ), "yahoo", "Yahoo", "2026-12-18", True, False)
+        book = {"top100": portfolio(["CFR"])}
+        old = {"stocks": [{"ticker": "CFR", "date": "2026-11-13", "price": 99}]}
+        row, = _carry_active_portfolio_rows(
+            [], book, old, series_map={"CFR": series}, quotes={"CFR": {"exchange": "TXSE"}},
+            as_of="2026-12-18",
+        )
+        self.assertEqual((row["price"], row["date"], row["exchange"]), (105, "2026-12-18", "TXSE"))
+        self.assertEqual(row["change"], 5)
+        self.assertEqual(row["signalDate"], "2026-11-13")
+        self.assertFalse(row["universeEligible"])
+        self.assertTrue(row["portfolioOnly"])
 
     def test_retained_active_holding_keeps_a_marked_portfolio_only_row(self) -> None:
         stocks = ranked_stocks(99)

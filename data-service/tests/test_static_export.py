@@ -92,6 +92,20 @@ def valid_publication(as_of: str | None = None) -> dict:
 
 
 class StaticExportValidationTests(unittest.TestCase):
+    def test_late_schedule_reuses_only_a_complete_post_close_publication(self):
+        prior = valid_publication("2026-12-18")
+        prior["meta"].update(cache_state="fresh", degraded=False)
+        prior["universe"]["cached"] = 0
+        prior["stocks"] = [{"date": "2026-12-18"}, {"date": "2026-12-02", "assetType": "cash"}]
+        delayed = datetime(2026, 12, 19, 1, 26, tzinfo=timezone.utc)
+        self.assertTrue(export_static._close_already_published(prior, delayed))
+        self.assertFalse(export_static._close_already_published(prior, delayed.replace(day=21, hour=15)))
+        prior["stocks"][0]["date"] = "2026-12-17"
+        self.assertFalse(export_static._close_already_published(prior, delayed))
+        prior["stocks"][0]["date"] = "2026-12-18"
+        prior["meta"]["generated_at"] = "2026-12-18T20:55:00+00:00"
+        self.assertFalse(export_static._close_already_published(prior, delayed))
+
     def test_complete_current_snapshot_is_accepted(self) -> None:
         errors = export_static.validate_publication(
             valid_publication(),

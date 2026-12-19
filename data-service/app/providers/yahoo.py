@@ -103,6 +103,13 @@ def _cache_bars_are_complete(cached: dict, *, min_bars: int | None = None) -> bo
     )
 
 
+def _retained_history(key: str) -> SeriesResult | None:
+    prior = cache.read_stale("yahoo_bars", key)
+    if not _cache_bars_are_complete(prior) or prior.get("symbol") != key.split(":")[0]:
+        return None
+    return _series_from_cache(prior, is_fresh=False, cache_key=key)
+
+
 def _prepare_history_frame(frame: pd.DataFrame, symbol: str) -> tuple[pd.DataFrame, list[str]]:
     """Return rows with a complete adjusted path and explicit quality reasons.
 
@@ -291,7 +298,7 @@ class _BatchMixin:
                     # Drop this symbol from the batch result so load_series runs
                     # its individual retry and provider fallback chain.
                     continue
-                cache.write_bars(
+                saved = cache.write_bars(
                     "yahoo_bars",
                     f"{symbol}:{years}y",
                     {
@@ -303,6 +310,12 @@ class _BatchMixin:
                         "bars": [bar.serialize() for bar in bars],
                     },
                 )
+                if not saved:
+                    # Never use a rejected response in the in-memory backtest.
+                    prior = _retained_history(f"{symbol}:{years}y")
+                    if prior is not None:
+                        out[symbol] = prior
+                    continue
                 out[symbol] = SeriesResult(
                     symbol=symbol,
                     bars=bars,
@@ -416,7 +429,11 @@ class YahooProvider(_BatchMixin, ProviderAdapter):
             "quality_warnings": quality_warnings,
             "bars": [bar.serialize() for bar in bars],
         }
-        cache.write_bars("yahoo_bars", key, payload)
+        if not cache.write_bars("yahoo_bars", key, payload):
+            prior = _retained_history(key)
+            if prior is None:
+                raise ProviderNoData(f"rejected regressing or truncated history for {symbol}")
+            return prior
         return SeriesResult(
             symbol=symbol,
             bars=bars,

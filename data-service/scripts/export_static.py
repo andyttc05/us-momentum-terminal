@@ -489,6 +489,25 @@ def build_static(
     }
 
 
+def _close_already_published(previous: dict, now: datetime) -> bool:
+    """Avoid a duplicate scheduled download after a verified post-close export."""
+    from app.clock import CALENDAR, NY
+
+    meta = previous["meta"]
+    started = _parse_time(meta.get("generated_at"))
+    if (not started or started > now or now - started >= timedelta(hours=72)
+            or meta.get("cache_state") != "fresh" or meta.get("degraded")
+            or previous["universe"].get("cached") != 0):
+        return False
+    session = CALENDAR.date_to_session(now.astimezone(NY).date(), direction="previous")
+    if session.strftime("%Y-%m-%d") != meta.get("as_of"):
+        return False
+    # Allow at least 30 minutes for delayed closing bars, including early closes.
+    return (started >= CALENDAR.session_close(session) + timedelta(minutes=30)
+            and all(row.get("assetType") == "cash" or row.get("date") == meta["as_of"]
+                    for row in previous["stocks"]))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
@@ -547,6 +566,10 @@ def main() -> int:
                 min_stock_ratio=args.min_stock_ratio, require_schedules=False, archived_at=prior_export,
             ):
                 raise ValueError("previous production book failed validation")
+            if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and _close_already_published(previous_publication, _now()):
+                print(f"Already published the verified close for {prior['as_of']}. Keeping the original timestamps.")
+                _set_github_output("data_status", "preserved")
+                return 0
         result = build_static(
             output,
             max_as_of_age_days=args.max_as_of_age_days,

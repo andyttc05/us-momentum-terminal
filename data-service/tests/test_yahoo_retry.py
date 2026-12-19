@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pandas as pd
 
+from app import cache
 from app.config import settings
 from app.models import ProviderNoData, ProviderRateLimited, ProviderUnavailable
 from app.providers.yahoo import YahooProvider, _cache_bars_are_complete, _prepare_history_frame
@@ -29,6 +33,32 @@ class FakeYahoo:
 
 
 class YahooRetryTests(unittest.TestCase):
+    def test_rejected_batch_and_single_responses_keep_the_newer_cache_and_its_age(self):
+        fake = FakeYahoo()
+        fake.calls = 1
+        frame = fake.download(["AAA"])["AAA"]
+        fake.Ticker = lambda symbol: SimpleNamespace(history=lambda **kwargs: frame)
+        provider = YahooProvider()
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(cache, "CACHE_DIR", Path(tmp)),
+            patch("app.providers.yahoo.cache_ttl", return_value=0),
+            patch("app.providers.yahoo._import_yfinance", return_value=fake),
+            patch("app.providers.yahoo.settings", replace(settings, yahoo_min_bars=1)),
+            patch("app.providers.yahoo._LIMITER"),
+        ):
+            provider.fetch_series("AAA", years=1)
+            key = "AAA:1y"
+            prior = cache.read_stale("yahoo_bars", key)
+            prior["bars"][-1]["date"] = "2026-01-06"
+            cache.write("yahoo_bars", key, prior)
+            timestamp = cache.stored_at("yahoo_bars", key)
+            for result in (provider.fetch_many(["AAA"], 1)["AAA"], provider.fetch_series("AAA", 1)):
+                self.assertEqual(result.latest_date, "2026-01-06")
+                self.assertTrue(result.cached)
+                self.assertEqual(result.fetched_at, prior["fetched_at"])
+                self.assertEqual(cache.stored_at("yahoo_bars", key), timestamp)
+
     def test_small_batch_retries_and_reports_only_validated_symbols(self) -> None:
         fake = FakeYahoo()
         tuned = replace(

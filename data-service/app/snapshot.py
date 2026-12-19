@@ -1548,13 +1548,18 @@ def _carry_active_portfolio_rows(
     stocks: list[dict],
     portfolios: dict[str, dict],
     previous_publication: dict | None,
+    *,
+    series_map: dict[str, SymbolSeries] | None = None,
+    quotes: dict[str, dict] | None = None,
+    as_of: str | None = None,
 ) -> list[dict]:
     """Keep verified display rows for retained holdings outside today's screen.
 
     The semiannual lifecycle intentionally retains an active holding even if
     one daily screen excludes it. The dataset still needs that row so its
     portfolio, screener and exports describe the same book. Carried rows are
-    marked portfolio-only and retain their original market date and source.
+    marked portfolio-only. Update their valuation from verified current bars
+    without reranking them or changing their original target weights.
     """
     indexed = {row.get("ticker"): row for row in stocks if row.get("ticker")}
     previous_rows = {
@@ -1582,6 +1587,19 @@ def _carry_active_portfolio_rows(
                 row.update(company=settlement.LABEL, price=settlement.CASH,
                            exchange="Cash", date=settlement.EFFECTIVE, change=0, changeAbsolute=0,
                            activePortfolioStatus="settled", assetType="cash", source="SEC merger terms")
+            elif (series := (series_map or {}).get(ticker)) and series.adjusted and series.latest_date == as_of:
+                absolute, percent = compute_daily_change(series)
+                quote = (quotes or {}).get(ticker) or {}
+                row.update(
+                    date=as_of, price=round(float(series.frame["close"].iloc[-1]), 4),
+                    change=percent, changeAbsolute=absolute,
+                    exchange=_exchange_label(quote.get("exchange") or row.get("exchange")),
+                    source=series.source, sourceLabel=series.source_label,
+                    isBackup=series.is_backup, isCached=series.cached, cacheAgeSeconds=series.cache_age_seconds,
+                    volume=float(series.frame["volume"].iloc[-1] or 0), observations=series.rows,
+                    trend=sparkline_points(series), sparkline12_1=momentum_sparkline(series),
+                    signalDate=previous.get("signalDate") or previous.get("date"),
+                )
             carried.append(row)
             carried_tickers.add(ticker)
             indexed[ticker] = row
@@ -2045,7 +2063,9 @@ def build_publication(force: bool = False, progress=None, previous_publication: 
         payload["portfolios"] = portfolios
         payload["portfolio"] = portfolios["top100"]
         payload["portfolioStates"] = lifecycle
-        stocks = _carry_active_portfolio_rows(stocks, portfolios, previous_publication)
+        stocks = _carry_active_portfolio_rows(
+            stocks, portfolios, previous_publication, series_map=series_map, quotes=quotes, as_of=as_of,
+        )
         if any(row.get("assetType") == "cash" for row in stocks):
             payload["meta"]["warnings"].append(
                 "AES converted to $15 cash per share on Dec 2, 2026. Its original allocation is retained until rebalance."
