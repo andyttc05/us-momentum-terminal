@@ -34,7 +34,6 @@ import { Toast } from "./components/Toast.jsx";
 import { UpdateBar } from "./components/UpdateBar.jsx";
 import { useElementSize } from "./components/useElementSize.js";
 import { useMediaQuery } from "./components/useMediaQuery.js";
-import { api } from "./api/client.js";
 import { useMarket } from "./api/MarketProvider.jsx";
 import { useUniverse } from "./api/UniverseProvider.jsx";
 import {
@@ -1174,6 +1173,7 @@ export function BacktestingPage({ hidden = false, onSelectStock }) {
     error,
     refreshing,
     runBacktest: executeBacktest,
+    loadSchedule,
     setStrategyRebalanceFrequency,
     backtestJobEnabled,
     serverAccountView = false,
@@ -1205,17 +1205,17 @@ export function BacktestingPage({ hidden = false, onSelectStock }) {
     ? data?.backtest?.[submittedConfig.portfolio] ?? null
     : null;
   const book = submittedConfig?.portfolio;
-  const digest = !customResultBlock && submittedConfig?.rebalanceFrequency === DEFAULT_REBALANCE_FREQUENCY
+  const digest = loadSchedule && !customResultBlock && submittedConfig?.rebalanceFrequency === DEFAULT_REBALANCE_FREQUENCY
     ? summary?.scheduleHashes?.semiannual : null;
   const [detail, setDetail] = useState(null);
   useEffect(() => {
     if (hidden || !digest || detail?.digest === digest) return undefined;
     let cancelled = false;
-    api.backtestSchedule(book, DEFAULT_REBALANCE_FREQUENCY, digest)
+    loadSchedule(book, DEFAULT_REBALANCE_FREQUENCY, digest)
       .then((block) => { if (!cancelled) setDetail({ digest, block }); })
       .catch(() => { if (!cancelled) setDetail({ digest, error: true }); });
     return () => { cancelled = true; };
-  }, [book, digest, hidden, detail?.digest]);
+  }, [book, digest, hidden, detail?.digest, loadSchedule]);
   const waiting = digest && detail?.digest !== digest;
   const snapshotResultBlock = digest ? (waiting ? null : detail.block) : summary;
   const resultBlock = customResultBlock

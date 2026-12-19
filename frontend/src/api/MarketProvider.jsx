@@ -596,6 +596,7 @@ export function MarketProvider({ children }) {
       // Custom-date runs need the broker; the page uses this to explain the
       // limitation instead of failing after the reader presses Run.
       backtestJobEnabled: api.backtestJobEnabled,
+      loadSchedule: api.backtestSchedule,
       runBacktest,
       selectProvider,
       strategyRebalanceFrequency,
